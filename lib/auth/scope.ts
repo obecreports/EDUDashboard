@@ -16,8 +16,10 @@ import {
   type ReadableScopeOpts,
 } from '@/lib/auth/permissions';
 import {
+  actionProvinces,
   directorsUnderType1,
   overlappingType1s,
+  provincesIntersect,
   staffProvinces,
   staffUnderType1,
   type2UnderType1,
@@ -179,11 +181,27 @@ export function type1GeoTeamIds(
   return ids;
 }
 
+/** Province-overlapping อาสาสมัครเฉพาะกิจ, so they can be picked on schedule and report filters. */
+function addOverlappingSpecialVolunteers(
+  viewerProvinces: string[],
+  allUsers: ScopeUser[],
+  ids: Set<string>
+) {
+  if (!viewerProvinces.length) return;
+  for (const u of allUsers) {
+    if (u.disabled || ids.has(u.id)) continue;
+    if (normalizeRole(u.role) !== 'special_volunteer') continue;
+    if (provincesIntersect(viewerProvinces, u.assigned_provinces ?? [])) {
+      ids.add(u.id);
+    }
+  }
+}
+
 /**
  * Calendar peer visibility:
- * - staff: self + overlapping Type 1s (by district→province) + SO
+ * - staff: self + overlapping Type 1s (by district→province) + special volunteers in those provinces + SO
  * - overseer Type 1: self + Type 2/Staff by province overlap + SO
- * - overseer Type 2: self + overlapping Type 1s + SO
+ * - overseer Type 2: self + overlapping Type 1s + special volunteers in own provinces + SO
  * - super_overseer: everyone in field roles
  */
 export function calendarPeers(
@@ -212,6 +230,7 @@ export function calendarPeers(
 
   if (isOverseerType2(role, user.overseer_tier)) {
     for (const t1 of overlappingType1s(user, allUsers)) ids.add(t1.id);
+    addOverlappingSpecialVolunteers(actionProvinces(user), allUsers, ids);
     return [...ids];
   }
 
@@ -222,6 +241,7 @@ export function calendarPeers(
         ids.add(u.id);
       }
     }
+    addOverlappingSpecialVolunteers(staffProvinces(user, schools), allUsers, ids);
     return [...ids];
   }
 

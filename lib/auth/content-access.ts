@@ -593,7 +593,8 @@ export const DEFAULT_CONTENT_ACCESS: ContentAccessMap = {
   calendar_create: withGuest(
     {
       ...fieldDefaults(FULL),
-      special_volunteer: NONE,
+      special_volunteer: FULL,
+      volunteer_center: FULL,
       covert_overseer: NONE,
       school_admin: NONE,
       director: NONE,

@@ -2,7 +2,12 @@ import { Suspense } from 'react';
 import { redirect } from 'next/navigation';
 import { getSessionProfile } from '@/lib/auth/session';
 import { isFieldRole, isAdminRole } from '@/lib/auth/scope';
-import { normalizeRole, PAGE_BANNERS } from '@/lib/types';
+import {
+  formatPersonLabel,
+  isOverseerType1,
+  normalizeRole,
+  PAGE_BANNERS,
+} from '@/lib/types';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { PageBanner } from '@/components/layout/PageBanner';
 import { ScholarshipStudentsClient } from '@/components/scholarship/ScholarshipStudentsClient';
@@ -28,15 +33,13 @@ async function Body() {
   }
 
   let students = await fetchScholarshipStudents();
+  const users = await readStoredUsers().catch(() => []);
   // Outside-project bucket only for full-project controllers + special_volunteer.
   const canSeeOutsideProject =
     isAdminRole(r) || r === 'super_overseer' || r === 'special_volunteer';
 
   if (isFieldRole(r) && !isAdminRole(r) && r !== 'super_overseer') {
-    const [schools, users] = await Promise.all([
-      fetchSchools().catch(() => []),
-      readStoredUsers().catch(() => []),
-    ]);
+    const schools = await fetchSchools().catch(() => []);
     const scopedIds = new Set(
       filterSchoolsInDomain(schools, profile, users).map((s) => String(s.school_id))
     );
@@ -58,6 +61,22 @@ async function Body() {
     );
   }
   const canModify = canAccess(r, 'scholarship_students', 'modify', acl);
+  const studentProvinces = new Set(
+    students.map((s) => s.province).filter((p): p is string => Boolean(p))
+  );
+  const overseers = users
+    .filter((u) => !u.disabled && isOverseerType1(u.role, u.overseer_tier))
+    .map((u) => ({
+      id: u.id,
+      name:
+        formatPersonLabel(u.role, u.name_prefix, u.full_name) ||
+        u.full_name ||
+        u.email ||
+        u.id,
+      provinces: (u.assigned_provinces ?? []).filter((p) => studentProvinces.has(p)),
+    }))
+    .filter((o) => o.provinces.length > 0)
+    .sort((a, b) => a.name.localeCompare(b.name, 'th'));
 
   return (
     <>
@@ -67,7 +86,11 @@ async function Body() {
         subtitle="รายชื่อนักเรียนทุนในโครงการ"
       />
       <div className="page-shell py-6">
-        <ScholarshipStudentsClient students={students} canModify={canModify} />
+        <ScholarshipStudentsClient
+          students={students}
+          canModify={canModify}
+          overseers={overseers}
+        />
       </div>
     </>
   );

@@ -147,68 +147,67 @@ export function OrgMapClient({
 
   const exportExcel = () => {
     const rows: Record<string, string>[] = [];
-    for (const so of supers) {
+    const pushRow = (
+      account: Account,
+      level: string,
+      role: string,
+      parent: string
+    ) => {
       rows.push({
-        level: ROLE_LABELS.super_overseer,
-        name: labelOf(so),
-        role: so.role,
-        provinces: provincesCell(so.assigned_provinces),
-        parent: '',
+        user_id: account.email,
+        level,
+        name: labelOf(account),
+        role,
+        provinces: provincesCell(account.assigned_provinces),
+        parent,
       });
+    };
+
+    for (const so of supers) {
+      pushRow(so, ROLE_LABELS.super_overseer, so.role, '');
     }
     for (const { overseer, volunteers, staffKids } of overseerBlocks) {
-      rows.push({
-        level: ROLE_LABELS.overseer,
-        name: labelOf(overseer),
-        role: overseer.role,
-        provinces: provincesCell(overseer.assigned_provinces),
-        parent: ROLE_LABELS.super_overseer,
-      });
+      pushRow(
+        overseer,
+        ROLE_LABELS.overseer,
+        overseer.role,
+        ROLE_LABELS.super_overseer
+      );
       for (const v of volunteers) {
-        rows.push({
-          level: 'อาสาสมัคร',
-          name: labelOf(v),
-          role: roleDisplayLabel(v.role, v.overseer_tier),
-          provinces: provincesCell(v.assigned_provinces),
-          parent: labelOf(overseer),
-        });
+        pushRow(
+          v,
+          'อาสาสมัคร',
+          roleDisplayLabel(v.role, v.overseer_tier),
+          labelOf(overseer)
+        );
       }
       for (const st of staffKids) {
-        rows.push({
-          level: ROLE_LABELS.staff,
-          name: labelOf(st),
-          role: st.role,
-          provinces: provincesCell(st.assigned_provinces),
-          parent: labelOf(overseer),
-        });
+        pushRow(st, ROLE_LABELS.staff, st.role, labelOf(overseer));
       }
     }
     for (const u of covertOverseers) {
-      rows.push({
-        level: ADMIN_ROLE_LABELS.covert_overseer,
-        name: labelOf(u),
-        role: u.role,
-        provinces: provincesCell(u.assigned_provinces),
-        parent: ROLE_LABELS.super_overseer,
-      });
+      pushRow(
+        u,
+        ADMIN_ROLE_LABELS.covert_overseer,
+        u.role,
+        ROLE_LABELS.super_overseer
+      );
     }
     for (const v of orphanVolunteers) {
-      rows.push({
-        level: 'อาสาสมัคร (ยังไม่อยู่ภายใต้องคมนตรี)',
-        name: labelOf(v),
-        role: roleDisplayLabel(v.role, v.overseer_tier),
-        provinces: provincesCell(v.assigned_provinces),
-        parent: '',
-      });
+      pushRow(
+        v,
+        'อาสาสมัคร (ยังไม่อยู่ภายใต้องคมนตรี)',
+        roleDisplayLabel(v.role, v.overseer_tier),
+        ''
+      );
     }
     for (const st of orphanStaff) {
-      rows.push({
-        level: `${ROLE_LABELS.staff} (ยังไม่อยู่ภายใต้องคมนตรี)`,
-        name: labelOf(st),
-        role: st.role,
-        provinces: provincesCell(st.assigned_provinces),
-        parent: '',
-      });
+      pushRow(
+        st,
+        `${ROLE_LABELS.staff} (ยังไม่อยู่ภายใต้องคมนตรี)`,
+        st.role,
+        ''
+      );
     }
     downloadRowsAsXlsx(rows, 'org-map.xlsx', 'org-map');
   };
