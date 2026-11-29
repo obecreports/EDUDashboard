@@ -294,3 +294,66 @@ export async function fetchScholarshipStudentsBySchoolId(
     return [];
   }
 }
+
+export type ScholarshipFamilyPatchRow = {
+  id: string;
+  patch: Record<string, string | number | null>;
+};
+
+export async function updateScholarshipStudentInDb(
+  studentId: string,
+  scalarPatch: Record<string, string | number | boolean | null>,
+  familyUpdates: ScholarshipFamilyPatchRow[] = []
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const sid = studentId.trim();
+  if (!sid) return { ok: false, error: 'ไม่พบรหัสนักเรียนทุน' };
+
+  try {
+    const { createClient } = await import('@/lib/supabase/server');
+    const supabase = await createClient();
+
+    if (Object.keys(scalarPatch).length > 0) {
+      const payload: Record<string, unknown> = {
+        ...scalarPatch,
+        updated_at: new Date().toISOString(),
+      };
+      const { data, error } = await supabase
+        .from('scholarship_students')
+        .update(payload)
+        .eq('id', sid)
+        .select('id')
+        .maybeSingle();
+
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+      if (!data) {
+        return {
+          ok: false,
+          error:
+            'บันทึกข้อมูลนักเรียนทุนไม่สำเร็จ (ไม่พบรายการหรือไม่มีสิทธิ์อัปเดตในฐานข้อมูล — ตรวจ migration 046)',
+        };
+      }
+    }
+
+    for (const item of familyUpdates) {
+      const mid = String(item.id || '').trim();
+      if (!mid || Object.keys(item.patch).length === 0) continue;
+      const { error } = await supabase
+        .from('scholarship_family_members')
+        .update(item.patch)
+        .eq('id', mid)
+        .eq('student_id', sid);
+      if (error) {
+        return { ok: false, error: error.message };
+      }
+    }
+
+    return { ok: true };
+  } catch (e) {
+    return {
+      ok: false,
+      error: e instanceof Error ? e.message : 'บันทึกข้อมูลนักเรียนทุนไม่สำเร็จ',
+    };
+  }
+}

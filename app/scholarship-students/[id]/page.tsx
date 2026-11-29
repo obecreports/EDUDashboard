@@ -14,7 +14,9 @@ import {
   redactScholarshipStudent,
   visibleFieldKeys,
 } from '@/lib/scholarship/access';
+import { isScholarshipStudentInEditDomain } from '@/lib/scholarship/domain';
 import { fetchScholarshipStudentById } from '@/lib/supabase/scholarship-students';
+import { fetchSchools } from '@/lib/supabase/schools';
 
 export const dynamic = 'force-dynamic';
 
@@ -33,10 +35,20 @@ async function Body({ id }: { id: string }) {
   const raw = await fetchScholarshipStudentById(id);
   if (!raw) notFound();
 
+  const aclCanEdit = anyScholarshipFieldModifiable(r, acl);
+  let inEditDomain = false;
+  if (aclCanEdit) {
+    const schools =
+      isAdminRole(r) || r === 'super_overseer'
+        ? []
+        : await fetchSchools().catch(() => []);
+    inEditDomain = isScholarshipStudentInEditDomain(profile, raw, schools);
+  }
+
   const student = redactScholarshipStudent(raw, r, acl);
   const visibleKeys = visibleFieldKeys(r, acl);
-  const editableKeys = editableFieldKeys(r, acl);
-  const canEdit = anyScholarshipFieldModifiable(r, acl);
+  const editableKeys = inEditDomain ? editableFieldKeys(r, acl) : [];
+  const canEdit = aclCanEdit && inEditDomain;
   const name = [student.name_prefix, student.full_name].filter(Boolean).join(' ');
 
   return (

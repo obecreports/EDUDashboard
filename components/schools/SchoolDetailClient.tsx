@@ -28,6 +28,7 @@ import {
   Map as MapIcon,
   MapPin,
   MessageSquare,
+  Pencil,
   ShieldAlert,
   Sparkles,
   Star,
@@ -931,6 +932,15 @@ export function SchoolDetailClient({
               ขอแก้ไขข้อมูล (Ticket)
             </Link>
           </>
+        )}
+        {canEdit && (
+          <Link
+            href={`/schools/${school.school_id}/edit`}
+            className="ed-btn ed-btn--primary ed-btn--sm inline-flex items-center gap-1.5 ml-auto"
+          >
+            <Pencil size={14} />
+            แก้ไขข้อมูลโรงเรียน
+          </Link>
         )}
       </nav>
 

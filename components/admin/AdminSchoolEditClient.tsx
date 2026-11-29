@@ -37,9 +37,17 @@ export type AdminSchoolEditInitial = {
 export function AdminSchoolEditClient({
   initial,
   areas,
+  backHref = '/admin/schools',
+  backLabel = '← รายชื่อโรงเรียน',
+  subtitleLabel,
+  showDirectorAssignLink = true,
 }: {
   initial: AdminSchoolEditInitial;
   areas: AreaOption[];
+  backHref?: string;
+  backLabel?: string;
+  subtitleLabel?: string;
+  showDirectorAssignLink?: boolean;
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
@@ -124,12 +132,12 @@ export function AdminSchoolEditClient({
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <Link href="/admin/schools" className="text-sm text-tm-blue hover:underline">
-            ← รายชื่อโรงเรียน
+          <Link href={backHref} className="text-sm text-tm-blue hover:underline">
+            {backLabel}
           </Link>
           <h1 className="section-heading m-0 mt-1">แก้ไขข้อมูลโรงเรียน</h1>
           <p className="text-sm text-slate-500 m-0 mt-1">
-            รหัส {initial.school_id} · แก้ไขระดับรายละเอียด (Admin)
+            {subtitleLabel ?? `รหัส ${initial.school_id} · แก้ไขระดับรายละเอียด (Admin)`}
           </p>
         </div>
         <button
@@ -245,16 +253,20 @@ export function AdminSchoolEditClient({
               <span>
                 {initial.director_id ? initial.director_label : 'TBA'}
               </span>
-              <Link
-                href={`/admin/directors/assign?school=${encodeURIComponent(initial.school_id)}`}
-                className="text-tm-blue underline text-xs font-semibold"
-              >
-                ย้าย / มอบหมาย
-              </Link>
+              {showDirectorAssignLink ? (
+                <Link
+                  href={`/admin/directors/assign?school=${encodeURIComponent(initial.school_id)}`}
+                  className="text-tm-blue underline text-xs font-semibold"
+                >
+                  ย้าย / มอบหมาย
+                </Link>
+              ) : null}
             </div>
-            <p className="text-xs text-slate-500 m-0 font-normal">
-              จัดการผู้อำนวยการที่หน้ามอบหมาย (ไม่แก้ชื่อตรงนี้)
-            </p>
+            {showDirectorAssignLink ? (
+              <p className="text-xs text-slate-500 m-0 font-normal">
+                จัดการผู้อำนวยการที่หน้ามอบหมาย (ไม่แก้ชื่อตรงนี้)
+              </p>
+            ) : null}
           </div>
           <label className="grid gap-1 text-sm font-semibold">
             เบอร์โทรศัพท์
@@ -386,7 +398,7 @@ export function AdminSchoolEditClient({
           {pending ? 'กำลังบันทึก…' : 'บันทึกทั้งหมด'}
         </button>
         <Link href={`/schools/${initial.school_id}`} className="ed-btn ed-btn--outline">
-          ดูหน้ารายละเอียดสาธารณะ
+          ดูหน้ารายละเอียดโรงเรียน
         </Link>
       </div>
     </div>

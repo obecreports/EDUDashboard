@@ -162,7 +162,7 @@ export const CONTENT_PAGES: ContentPageDef[] = [
   {
     id: 'school_detail',
     label: 'รายละเอียดโรงเรียน',
-    accessMode: 'binary',
+    accessMode: 'view_edit',
     pageVisibility: true,
     visibilityIncludesHidden: true,
     childMode: 'binary',

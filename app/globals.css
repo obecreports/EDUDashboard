@@ -672,7 +672,7 @@ a {
 .nav-pending {
   position: fixed;
   inset: 0;
-  z-index: 200;
+  z-index: 9999;
   display: grid;
   place-items: center;
   background: rgba(15, 23, 42, 0.35);
@@ -681,24 +681,23 @@ a {
 }
 
 .nav-pending__card {
-  display: flex;
-  align-items: center;
-  gap: 0.85rem;
-  padding: 1rem 1.25rem;
-  border-radius: var(--radius-lg);
+  display: grid;
+  place-items: center;
+  width: 4.5rem;
+  height: 4.5rem;
+  padding: 1.15rem;
+  border-radius: 1rem;
   background: #fff;
-  box-shadow: var(--shadow-md);
-  color: var(--text);
-  max-width: min(360px, calc(100vw - 2rem));
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
 }
 
 .nav-pending__spinner {
-  width: 1.35rem;
-  height: 1.35rem;
+  width: 2.15rem;
+  height: 2.15rem;
   border-radius: 999px;
-  border: 2.5px solid var(--tm-blue-100);
+  border: 3px solid var(--tm-blue-100);
   border-top-color: var(--tm-blue);
-  animation: nav-pending-spin 0.7s linear infinite;
+  animation: nav-pending-spin 0.65s linear infinite;
   flex-shrink: 0;
 }
 

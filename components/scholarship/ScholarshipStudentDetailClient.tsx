@@ -1,27 +1,35 @@
 'use client';
 
 import Link from 'next/link';
-import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   BookOpen,
   Briefcase,
+  Check,
   FileDown,
   HeartPulse,
+  History,
   Pencil,
   Phone,
   School,
   ShieldAlert,
+  UserPlus,
+  UserRound,
   Users,
   Wallet,
-  UserRound,
-  History,
-  UserPlus,
+  X,
 } from 'lucide-react';
+import {
+  updateScholarshipStudentAction,
+  type UpdateScholarshipPayload,
+} from '@/app/actions/scholarship';
 import type { ContentResourceId } from '@/lib/auth/content-access';
 import {
   DEFAULT_SCHOLARSHIP_PHOTO,
   type ScholarshipFamilyMember,
   type ScholarshipStudent,
+  type ScholarshipStudentStatus,
 } from '@/lib/mock/scholarship-students';
 import { exportElementToPdf } from '@/lib/scholarship/export-pdf';
 import {
@@ -88,6 +96,55 @@ const SECTION_THEME: Partial<
   },
 };
 
+const NUMERIC_SCALAR_KEYS = new Set<ScholarshipFieldKey>([
+  'average_gpa',
+  'annual_family_income',
+  'remaining_budget',
+  'disbursed',
+  'tuition_fee_disbursed',
+  'individual_disbursement',
+  'total_scholarship',
+]);
+
+const MEMBER_FIELD_MAP: Record<
+  Extract<
+    ScholarshipFieldKey,
+    | 'fm_relationship'
+    | 'fm_full_name'
+    | 'fm_age'
+    | 'fm_race'
+    | 'fm_nationality'
+    | 'fm_tribe'
+    | 'fm_highest_education'
+    | 'fm_occupation'
+    | 'fm_monthly_income'
+    | 'fm_current_address'
+    | 'fm_national_id'
+    | 'fm_phone'
+  >,
+  keyof ScholarshipFamilyMember
+> = {
+  fm_relationship: 'relationship',
+  fm_full_name: 'full_name',
+  fm_age: 'age',
+  fm_race: 'race',
+  fm_nationality: 'nationality',
+  fm_tribe: 'tribe',
+  fm_highest_education: 'highest_education',
+  fm_occupation: 'occupation',
+  fm_monthly_income: 'monthly_income',
+  fm_current_address: 'current_address',
+  fm_national_id: 'national_id',
+  fm_phone: 'phone',
+};
+
+const STATUS_OPTIONS: ScholarshipStudentStatus[] = [
+  'กำลังศึกษา',
+  'สำเร็จการศึกษา',
+  'พักการเรียน',
+  'พ้นสภาพ',
+];
+
 function fmt(value: unknown): string {
   if (value == null || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'ใช่' : 'ไม่ใช่';
@@ -123,22 +180,7 @@ function memberValue(
   member: ScholarshipFamilyMember,
   key: ScholarshipFieldKey
 ): unknown {
-  const map: Partial<Record<ScholarshipFieldKey, keyof ScholarshipFamilyMember>> =
-    {
-      fm_relationship: 'relationship',
-      fm_full_name: 'full_name',
-      fm_age: 'age',
-      fm_race: 'race',
-      fm_nationality: 'nationality',
-      fm_tribe: 'tribe',
-      fm_highest_education: 'highest_education',
-      fm_occupation: 'occupation',
-      fm_monthly_income: 'monthly_income',
-      fm_current_address: 'current_address',
-      fm_national_id: 'national_id',
-      fm_phone: 'phone',
-    };
-  const prop = map[key];
+  const prop = MEMBER_FIELD_MAP[key as keyof typeof MEMBER_FIELD_MAP];
   return prop ? member[prop] : undefined;
 }
 
@@ -153,10 +195,19 @@ export function ScholarshipStudentDetailClient({
   editableKeys: ScholarshipFieldKey[];
   canEdit: boolean;
 }) {
+  const router = useRouter();
   const [student, setStudent] = useState(initial);
   const [editing, setEditing] = useState(false);
+  const [saving, startSave] = useTransition();
   const [pdfPending, setPdfPending] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!editing) {
+      setStudent(initial);
+    }
+  }, [initial, editing]);
 
   const visible = useMemo(() => new Set(visibleKeys), [visibleKeys]);
   const editable = useMemo(() => new Set(editableKeys), [editableKeys]);
@@ -174,21 +225,16 @@ export function ScholarshipStudentDetailClient({
     setStudent((prev) => {
       const next: ScholarshipStudent = { ...prev };
       const bag = next as unknown as Record<string, unknown>;
-      if (
-        key === 'average_gpa' ||
-        key === 'annual_family_income' ||
-        key === 'remaining_budget' ||
-        key === 'disbursed' ||
-        key === 'tuition_fee_disbursed' ||
-        key === 'individual_disbursement' ||
-        key === 'total_scholarship'
-      ) {
-        bag[key] = value === '' ? undefined : Number(value);
+      if (NUMERIC_SCALAR_KEYS.has(key)) {
+        const parsed = value.trim() === '' ? undefined : Number(value);
+        bag[key] = parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined;
         if (key === 'average_gpa') next.gpa = next.average_gpa;
       } else if (key === 'can_contact_supervisor') {
         next.can_contact_supervisor = value === 'true';
       } else if (key === 'full_name') {
         next.full_name = value;
+      } else if (key === 'status') {
+        next.status = value as ScholarshipStudentStatus;
       } else {
         bag[key] = value;
       }
@@ -196,8 +242,86 @@ export function ScholarshipStudentDetailClient({
     });
   };
 
+  const setMemberField = (
+    memberId: string,
+    key: keyof typeof MEMBER_FIELD_MAP,
+    value: string
+  ) => {
+    const prop = MEMBER_FIELD_MAP[key];
+    setStudent((prev) => ({
+      ...prev,
+      family_members: prev.family_members.map((m) => {
+        if (m.id !== memberId) return m;
+        const next: ScholarshipFamilyMember = { ...m };
+        if (key === 'fm_age' || key === 'fm_monthly_income') {
+          const parsed = value.trim() === '' ? undefined : Number(value);
+          (next as Record<string, unknown>)[prop] =
+            parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined;
+        } else {
+          (next as Record<string, unknown>)[prop] = value;
+        }
+        return next;
+      }),
+    }));
+  };
+
+  const saveChanges = () => {
+    setMsg(null);
+    setErr(null);
+
+    const scalars: Partial<Record<ScholarshipFieldKey, unknown>> = {};
+    for (const key of editableKeys) {
+      if (key in MEMBER_FIELD_MAP) continue;
+      if (key === 'average_gpa') {
+        scalars[key] = student.average_gpa ?? student.gpa ?? null;
+      } else if (key === 'full_name') {
+        scalars.full_name = student.full_name;
+      } else {
+        scalars[key] = (student as unknown as Record<string, unknown>)[key] ?? null;
+      }
+    }
+
+    const familyEditableKeys = editableKeys.filter(
+      (k): k is keyof typeof MEMBER_FIELD_MAP => k in MEMBER_FIELD_MAP
+    );
+
+    const payload: UpdateScholarshipPayload = {
+      ...(canChange('full_name') ? { name_prefix: student.name_prefix ?? null } : {}),
+      scalars,
+      family_members:
+        familyEditableKeys.length > 0
+          ? student.family_members.map((m) => {
+              const fields: Partial<Record<ScholarshipFieldKey, unknown>> = {};
+              for (const fk of familyEditableKeys) {
+                fields[fk] = m[MEMBER_FIELD_MAP[fk]] ?? null;
+              }
+              return { id: m.id, fields };
+            })
+          : [],
+    };
+
+    startSave(async () => {
+      const res = await updateScholarshipStudentAction(student.id, payload);
+      if (!res.ok) {
+        setErr(res.error);
+        return;
+      }
+      setEditing(false);
+      setMsg('บันทึกข้อมูลเรียบร้อยแล้ว');
+      router.refresh();
+    });
+  };
+
+  const cancelEdit = () => {
+    setStudent(initial);
+    setEditing(false);
+    setErr(null);
+    setMsg(null);
+  };
+
   const renderField = (key: ScholarshipFieldKey, label: string) => {
     if (!canSee(key)) return null;
+    const rawValue = (student as unknown as Record<string, unknown>)[key];
     const value = studentValue(student, key);
     const editingThis = editing && canChange(key);
     return (
@@ -214,10 +338,34 @@ export function ScholarshipStudentDetailClient({
                 <option value="true">ใช่</option>
                 <option value="false">ไม่ใช่</option>
               </select>
+            ) : key === 'gender' ? (
+              <select
+                className="form-input text-sm"
+                value={student.gender || 'ชาย'}
+                onChange={(e) => setScalar('gender', e.target.value)}
+              >
+                <option value="ชาย">ชาย</option>
+                <option value="หญิง">หญิง</option>
+              </select>
+            ) : key === 'birthday' ? (
+              <input
+                type="date"
+                className="form-input text-sm"
+                value={rawValue == null ? '' : String(rawValue).slice(0, 10)}
+                onChange={(e) => setScalar('birthday', e.target.value)}
+              />
+            ) : NUMERIC_SCALAR_KEYS.has(key) ? (
+              <input
+                type="number"
+                step="any"
+                className="form-input text-sm"
+                value={value == null ? '' : String(value)}
+                onChange={(e) => setScalar(key, e.target.value)}
+              />
             ) : (
               <input
                 className="form-input text-sm"
-                value={value == null ? '' : String(value)}
+                value={rawValue == null ? '' : String(rawValue)}
                 onChange={(e) => setScalar(key, e.target.value)}
               />
             )
@@ -254,38 +402,58 @@ export function ScholarshipStudentDetailClient({
         </Link>
         <div className="flex flex-wrap gap-2">
           {canEdit ? (
-            <button
-              type="button"
-              className="ed-btn ed-btn--primary inline-flex items-center gap-1.5"
-              onClick={() => {
-                if (editing) {
-                  setMsg('บันทึกจำลองแล้ว (ยังไม่เชื่อมฐานข้อมูล)');
-                  setEditing(false);
-                } else {
+            editing ? (
+              <>
+                <button
+                  type="button"
+                  className="ed-btn ed-btn--primary inline-flex items-center gap-1.5"
+                  disabled={saving}
+                  onClick={saveChanges}
+                >
+                  <Check size={16} />
+                  {saving ? 'กำลังบันทึก…' : 'บันทึก'}
+                </button>
+                <button
+                  type="button"
+                  className="ed-btn ed-btn--outline inline-flex items-center gap-1.5"
+                  disabled={saving}
+                  onClick={cancelEdit}
+                >
+                  <X size={16} />
+                  ยกเลิก
+                </button>
+              </>
+            ) : (
+              <button
+                type="button"
+                className="ed-btn ed-btn--primary inline-flex items-center gap-1.5"
+                onClick={() => {
                   setMsg(null);
+                  setErr(null);
                   setEditing(true);
-                }
-              }}
-            >
-              <Pencil size={16} />
-              {editing ? 'บันทึก' : 'แก้ไข'}
-            </button>
+                }}
+              >
+                <Pencil size={16} />
+                แก้ไข
+              </button>
+            )
           ) : null}
           <button
             type="button"
             className="ed-btn inline-flex items-center gap-1.5"
-            disabled={pdfPending}
+            disabled={pdfPending || saving}
             onClick={() => {
               const el = document.getElementById('scholarship-profile-print');
               if (!el) return;
               setPdfPending(true);
               setMsg(null);
+              setErr(null);
               void exportElementToPdf(
                 el,
                 `${student.student_code}-${displayName}`
               )
                 .then(() => setMsg('ส่งออก PDF เรียบร้อย'))
-                .catch(() => setMsg('ส่งออก PDF ไม่สำเร็จ'))
+                .catch(() => setErr('ส่งออก PDF ไม่สำเร็จ'))
                 .finally(() => setPdfPending(false));
             }}
           >
@@ -296,9 +464,20 @@ export function ScholarshipStudentDetailClient({
       </div>
 
       {msg ? (
-        <p className="text-sm text-slate-600 m-0" data-html2canvas-ignore="true">
+        <div
+          className="ed-card p-3 text-sm text-tm-blue bg-tm-blue-50"
+          data-html2canvas-ignore="true"
+        >
           {msg}
-        </p>
+        </div>
+      ) : null}
+      {err ? (
+        <div
+          className="ed-card p-3 text-sm text-rose-700 bg-rose-50"
+          data-html2canvas-ignore="true"
+        >
+          {err}
+        </div>
       ) : null}
 
       <div id="scholarship-profile-print" className="ss-profile__print space-y-4">
@@ -318,61 +497,236 @@ export function ScholarshipStudentDetailClient({
             <div className="ss-banner__main">
               {canSee('full_name') ? (
                 editing && canChange('full_name') ? (
-                  <input
-                    className="form-input text-xl font-bold"
-                    value={student.full_name}
-                    onChange={(e) => setScalar('full_name', e.target.value)}
-                  />
+                  <div className="grid gap-2 sm:grid-cols-[9rem_1fr]">
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      คำนำหน้า
+                      <input
+                        className="form-input text-sm"
+                        value={student.name_prefix ?? ''}
+                        placeholder="เช่น เด็กชาย / นางสาว"
+                        onChange={(e) =>
+                          setStudent((prev) => ({
+                            ...prev,
+                            name_prefix: e.target.value,
+                          }))
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      ชื่อ-นามสกุล
+                      <input
+                        className="form-input text-base font-bold"
+                        value={student.full_name}
+                        onChange={(e) => setScalar('full_name', e.target.value)}
+                      />
+                    </label>
+                  </div>
                 ) : (
                   <h1 className="ss-banner__name">{displayName}</h1>
                 )
               ) : null}
-              {canSee('student_code') ? (
-                <p className="ss-banner__id m-0">
-                  รหัสนักเรียน {fmt(student.student_code)}
-                </p>
-              ) : null}
-              <div className="ss-banner__pills">
-                {canSee('grade_level') ? (
-                  <span className="ss-pill ss-pill--blue">
-                    <Briefcase size={14} /> {fmt(student.grade_level)}
-                  </span>
-                ) : null}
-                {canSee('generation') ? (
-                  <span className="ss-pill ss-pill--amber">
-                    {formatGeneration(student.generation)}
-                  </span>
-                ) : null}
-                {canSee('school_name') ? (
-                  <span className="ss-pill ss-pill--teal">
-                    <School size={14} /> {fmt(student.school_name)}
-                  </span>
-                ) : null}
-                {canSee('status') ? (
-                  <span
-                    className={`ss-pill ${
-                      isTerminated ? 'ss-pill--rose' : 'ss-pill--green'
-                    }`}
-                  >
-                    {fmt(student.status)}
-                  </span>
-                ) : null}
-              </div>
-              {isTerminated && canSee('terminated_remark_1') ? (
-                <p className="text-sm m-0 mt-2 text-slate-600">
-                  หมายเหตุ 1: {fmt(student.terminated_remark_1)}
-                </p>
-              ) : null}
-              {isTerminated && canSee('terminated_remark_2') ? (
-                <p className="text-sm m-0 text-slate-600">
-                  หมายเหตุ 2: {fmt(student.terminated_remark_2)}
-                </p>
-              ) : null}
-              {canSee('overseer_level') ? (
-                <p className="text-sm m-0 mt-2 font-medium text-tm-blue">
-                  ผู้ดูแล: {fmt(student.overseer_level)}
-                </p>
-              ) : null}
+
+              {editing ? (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 mt-2">
+                  {canSee('photo_url') && canChange('photo_url') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600 sm:col-span-2 lg:col-span-3">
+                      ลิงก์รูปโปรไฟล์ (URL)
+                      <input
+                        className="form-input text-sm"
+                        value={student.photo_url ?? ''}
+                        onChange={(e) => setScalar('photo_url', e.target.value)}
+                      />
+                    </label>
+                  ) : null}
+                  {canSee('student_code') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      รหัสนักเรียน
+                      {canChange('student_code') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.student_code}
+                          onChange={(e) => setScalar('student_code', e.target.value)}
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.student_code)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {canSee('grade_level') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      ชั้นเรียน
+                      {canChange('grade_level') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.grade_level === '—' ? '' : student.grade_level}
+                          onChange={(e) => setScalar('grade_level', e.target.value)}
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.grade_level)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {canSee('generation') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      รุ่นที่
+                      {canChange('generation') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.generation ?? ''}
+                          onChange={(e) => setScalar('generation', e.target.value)}
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {formatGeneration(student.generation)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {canSee('school_name') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      โรงเรียนปัจจุบัน
+                      {canChange('school_name') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.school_name === '—' ? '' : student.school_name}
+                          onChange={(e) => setScalar('school_name', e.target.value)}
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.school_name)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {canSee('status') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      สถานะ
+                      {canChange('status') ? (
+                        <select
+                          className="form-input text-sm"
+                          value={student.status}
+                          onChange={(e) => setScalar('status', e.target.value)}
+                        >
+                          {STATUS_OPTIONS.map((st) => (
+                            <option key={st} value={st}>
+                              {st}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.status)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {canSee('overseer_level') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      ระดับผู้ดูแล
+                      {canChange('overseer_level') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.overseer_level ?? ''}
+                          onChange={(e) => setScalar('overseer_level', e.target.value)}
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.overseer_level)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {isTerminated && canSee('terminated_remark_1') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                      หมายเหตุการพ้นสภาพ 1
+                      {canChange('terminated_remark_1') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.terminated_remark_1 ?? ''}
+                          onChange={(e) =>
+                            setScalar('terminated_remark_1', e.target.value)
+                          }
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.terminated_remark_1)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                  {isTerminated && canSee('terminated_remark_2') ? (
+                    <label className="grid gap-1 text-xs font-semibold text-slate-600 sm:col-span-2">
+                      หมายเหตุการพ้นสภาพ 2
+                      {canChange('terminated_remark_2') ? (
+                        <input
+                          className="form-input text-sm"
+                          value={student.terminated_remark_2 ?? ''}
+                          onChange={(e) =>
+                            setScalar('terminated_remark_2', e.target.value)
+                          }
+                        />
+                      ) : (
+                        <span className="text-sm font-normal text-slate-700 py-1.5">
+                          {fmt(student.terminated_remark_2)}
+                        </span>
+                      )}
+                    </label>
+                  ) : null}
+                </div>
+              ) : (
+                <>
+                  {canSee('student_code') ? (
+                    <p className="ss-banner__id m-0">
+                      รหัสนักเรียน {fmt(student.student_code)}
+                    </p>
+                  ) : null}
+                  <div className="ss-banner__pills">
+                    {canSee('grade_level') ? (
+                      <span className="ss-pill ss-pill--blue">
+                        <Briefcase size={14} /> {fmt(student.grade_level)}
+                      </span>
+                    ) : null}
+                    {canSee('generation') ? (
+                      <span className="ss-pill ss-pill--amber">
+                        {formatGeneration(student.generation)}
+                      </span>
+                    ) : null}
+                    {canSee('school_name') ? (
+                      <span className="ss-pill ss-pill--teal">
+                        <School size={14} /> {fmt(student.school_name)}
+                      </span>
+                    ) : null}
+                    {canSee('status') ? (
+                      <span
+                        className={`ss-pill ${
+                          isTerminated ? 'ss-pill--rose' : 'ss-pill--green'
+                        }`}
+                      >
+                        {fmt(student.status)}
+                      </span>
+                    ) : null}
+                  </div>
+                  {isTerminated && canSee('terminated_remark_1') ? (
+                    <p className="text-sm m-0 mt-2 text-slate-600">
+                      หมายเหตุ 1: {fmt(student.terminated_remark_1)}
+                    </p>
+                  ) : null}
+                  {isTerminated && canSee('terminated_remark_2') ? (
+                    <p className="text-sm m-0 text-slate-600">
+                      หมายเหตุ 2: {fmt(student.terminated_remark_2)}
+                    </p>
+                  ) : null}
+                  {canSee('overseer_level') ? (
+                    <p className="text-sm m-0 mt-2 font-medium text-tm-blue">
+                      ผู้ดูแล: {fmt(student.overseer_level)}
+                    </p>
+                  ) : null}
+                </>
+              )}
             </div>
           </div>
         </section>
@@ -406,23 +760,107 @@ export function ScholarshipStudentDetailClient({
                     <div className="ss-family-grid">
                       {student.family_members.map((member) => (
                         <article key={member.id} className="ss-family-card">
-                          <h3 className="ss-family-card__title">
-                            {canSee('fm_relationship')
-                              ? fmt(member.relationship)
-                              : 'สมาชิกครอบครัว'}
-                            {canSee('fm_full_name')
-                              ? ` · ${fmt(member.full_name)}`
-                              : ''}
-                          </h3>
+                          {editing &&
+                          (canChange('fm_relationship') ||
+                            canChange('fm_full_name')) ? (
+                            <div className="grid gap-2 sm:grid-cols-2 mb-3">
+                              {canSee('fm_relationship') ? (
+                                <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                                  ความสัมพันธ์
+                                  {canChange('fm_relationship') ? (
+                                    <input
+                                      className="form-input text-sm"
+                                      value={member.relationship}
+                                      onChange={(e) =>
+                                        setMemberField(
+                                          member.id,
+                                          'fm_relationship',
+                                          e.target.value
+                                        )
+                                      }
+                                    />
+                                  ) : (
+                                    <span className="text-sm font-normal text-slate-700 py-1.5">
+                                      {fmt(member.relationship)}
+                                    </span>
+                                  )}
+                                </label>
+                              ) : null}
+                              {canSee('fm_full_name') ? (
+                                <label className="grid gap-1 text-xs font-semibold text-slate-600">
+                                  ชื่อ-นามสกุล
+                                  {canChange('fm_full_name') ? (
+                                    <input
+                                      className="form-input text-sm"
+                                      value={
+                                        member.full_name === '—'
+                                          ? ''
+                                          : member.full_name
+                                      }
+                                      onChange={(e) =>
+                                        setMemberField(
+                                          member.id,
+                                          'fm_full_name',
+                                          e.target.value
+                                        )
+                                      }
+                                    />
+                                  ) : (
+                                    <span className="text-sm font-normal text-slate-700 py-1.5">
+                                      {fmt(member.full_name)}
+                                    </span>
+                                  )}
+                                </label>
+                              ) : null}
+                            </div>
+                          ) : (
+                            <h3 className="ss-family-card__title">
+                              {canSee('fm_relationship')
+                                ? fmt(member.relationship)
+                                : 'สมาชิกครอบครัว'}
+                              {canSee('fm_full_name')
+                                ? ` · ${fmt(member.full_name)}`
+                                : ''}
+                            </h3>
+                          )}
                           <dl className="ss-fields">
                             {memberFields.map((f) => {
-                              if (f.key === 'fm_relationship' || f.key === 'fm_full_name')
+                              if (
+                                f.key === 'fm_relationship' ||
+                                f.key === 'fm_full_name'
+                              ) {
                                 return null;
+                              }
                               const val = memberValue(member, f.key);
+                              const editingMemberField =
+                                editing &&
+                                canChange(f.key) &&
+                                f.key in MEMBER_FIELD_MAP;
+                              const numericMemberField =
+                                f.key === 'fm_age' ||
+                                f.key === 'fm_monthly_income';
                               return (
                                 <div key={f.key} className="ss-field">
                                   <dt>{f.label}</dt>
-                                  <dd>{fmt(val)}</dd>
+                                  <dd>
+                                    {editingMemberField ? (
+                                      <input
+                                        type={numericMemberField ? 'number' : 'text'}
+                                        step={f.key === 'fm_age' ? '1' : 'any'}
+                                        className="form-input text-sm"
+                                        value={val == null ? '' : String(val)}
+                                        onChange={(e) =>
+                                          setMemberField(
+                                            member.id,
+                                            f.key as keyof typeof MEMBER_FIELD_MAP,
+                                            e.target.value
+                                          )
+                                        }
+                                      />
+                                    ) : (
+                                      fmt(val)
+                                    )}
+                                  </dd>
                                 </div>
                               );
                             })}

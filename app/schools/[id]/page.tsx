@@ -19,7 +19,12 @@ import {
 import { normalizeSchoolSwot } from '@/lib/swot/schema';
 import { SchoolDetailClient } from '@/components/schools/SchoolDetailClient';
 import { SchoolDetailSkeleton } from '@/components/ui/PageSkeleton';
-import { canAccessSchoolDetail, canComment } from '@/lib/auth/scope';
+import {
+  canAccessSchoolDetail,
+  canComment,
+  isAdminRole,
+  isSchoolActionable,
+} from '@/lib/auth/scope';
 import {
   parseT2ViewType1Cookie,
   T2_VIEW_TYPE1S_COOKIE,
@@ -147,7 +152,11 @@ async function SchoolDetailBody({ id }: { id: string }) {
     directory,
     readableOpts
   );
-  const canEdit = false;
+  const canEdit =
+    isAuthenticated &&
+    Boolean(profile) &&
+    canAccess(viewerRole, 'school_detail', 'modify', contentAccess) &&
+    (isAdminRole(viewerRole) || isSchoolActionable(profile!, school));
 
   const dbOnly = isDbOnlyMode();
   const cookieExtras = dbOnly
