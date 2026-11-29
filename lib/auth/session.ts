@@ -722,6 +722,7 @@ export async function listMockAccountsForAdmin() {
       assigned_zone: u.assigned_zone,
       assigned_provinces: u.assigned_provinces,
       assigned_districts: u.assigned_districts,
+      assigned_schools: u.assigned_schools ?? [],
       reports_to: u.reports_to,
       disabled: Boolean(u.disabled),
       hasPassword: Boolean(c?.password),

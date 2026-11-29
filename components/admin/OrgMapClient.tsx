@@ -7,12 +7,18 @@ import {
   formatPersonLabel,
   isOverseerType1,
   isOverseerType2,
+  isSchoolAdminRole,
   roleDisplayLabel,
   type OverseerTier,
   type SchoolFull,
   type UserRole,
 } from '@/lib/types';
-import { staffUnderType1, type2UnderType1 } from '@/lib/auth/province-radar';
+import {
+  directorProvinces,
+  directorsUnderType1,
+  staffUnderType1,
+  type2UnderType1,
+} from '@/lib/auth/province-radar';
 import { domainScopeLabel } from '@/lib/auth/domain-scope';
 import type { ScopeUser } from '@/lib/auth/scope';
 import { exportElementToPdf } from '@/lib/scholarship/export-pdf';
@@ -37,6 +43,7 @@ type Account = {
   reports_to: string | null;
   assigned_provinces: string[];
   assigned_districts: string[];
+  assigned_schools?: string[];
 };
 
 function labelOf(a: Account) {
@@ -49,12 +56,19 @@ function labelOf(a: Account) {
 }
 
 function toScope(a: Account): ScopeUser {
+  const assignedSchools =
+    a.assigned_schools && a.assigned_schools.length > 0
+      ? a.assigned_schools
+      : isSchoolAdminRole(a.role) && /^\d{10}$/.test(a.email.trim())
+        ? [a.email.trim()]
+        : [];
   return {
     id: a.id,
     role: a.role,
     overseer_tier: a.overseer_tier ?? null,
     assigned_provinces: a.assigned_provinces,
     assigned_districts: a.assigned_districts,
+    assigned_schools: assignedSchools,
     reports_to: a.reports_to,
   };
 }
@@ -98,6 +112,11 @@ export function OrgMapClient({
     [accounts]
   );
 
+  const schoolAdminsAll = useMemo(
+    () => accounts.filter((a) => isSchoolAdminRole(a.role)),
+    [accounts]
+  );
+
   const covertOverseers = useMemo(
     () =>
       accounts
@@ -117,9 +136,13 @@ export function OrgMapClient({
         .map((u) => accounts.find((a) => a.id === u.id)!)
         .filter(Boolean)
         .sort((a, b) => labelOf(a).localeCompare(labelOf(b), 'th'));
-      return { overseer: ov, volunteers, staffKids };
+      const schoolAdmins = directorsUnderType1(scopeOv, directory, schools)
+        .map((u) => accounts.find((a) => a.id === u.id)!)
+        .filter(Boolean)
+        .sort((a, b) => labelOf(a).localeCompare(labelOf(b), 'th'));
+      return { overseer: ov, volunteers, staffKids, schoolAdmins };
     });
-  }, [type1, type2, staff, directory, accounts, schools]);
+  }, [type1, directory, accounts, schools]);
 
   const placedVolunteerIds = useMemo(() => {
     const s = new Set<string>();
@@ -137,6 +160,14 @@ export function OrgMapClient({
     return s;
   }, [overseerBlocks]);
 
+  const placedSchoolAdminIds = useMemo(() => {
+    const s = new Set<string>();
+    for (const b of overseerBlocks) {
+      for (const sa of b.schoolAdmins) s.add(sa.id);
+    }
+    return s;
+  }, [overseerBlocks]);
+
   const orphanVolunteers = type2
     .filter((a) => !placedVolunteerIds.has(a.id))
     .sort((a, b) => labelOf(a).localeCompare(labelOf(b), 'th'));
@@ -145,20 +176,25 @@ export function OrgMapClient({
     .filter((a) => !placedStaffIds.has(a.id))
     .sort((a, b) => labelOf(a).localeCompare(labelOf(b), 'th'));
 
+  const orphanSchoolAdmins = schoolAdminsAll
+    .filter((a) => !placedSchoolAdminIds.has(a.id))
+    .sort((a, b) => labelOf(a).localeCompare(labelOf(b), 'th'));
+
   const exportExcel = () => {
     const rows: Record<string, string>[] = [];
     const pushRow = (
       account: Account,
       level: string,
       role: string,
-      parent: string
+      parent: string,
+      provinces: string[] = account.assigned_provinces
     ) => {
       rows.push({
         user_id: account.email,
         level,
         name: labelOf(account),
         role,
-        provinces: provincesCell(account.assigned_provinces),
+        provinces: provincesCell(provinces),
         parent,
       });
     };
@@ -166,7 +202,7 @@ export function OrgMapClient({
     for (const so of supers) {
       pushRow(so, ROLE_LABELS.super_overseer, so.role, '');
     }
-    for (const { overseer, volunteers, staffKids } of overseerBlocks) {
+    for (const { overseer, volunteers, staffKids, schoolAdmins } of overseerBlocks) {
       pushRow(
         overseer,
         ROLE_LABELS.overseer,
@@ -183,6 +219,15 @@ export function OrgMapClient({
       }
       for (const st of staffKids) {
         pushRow(st, ROLE_LABELS.staff, st.role, labelOf(overseer));
+      }
+      for (const sa of schoolAdmins) {
+        pushRow(
+          sa,
+          ROLE_LABELS.school_admin,
+          sa.role,
+          labelOf(overseer),
+          directorProvinces(toScope(sa), schools)
+        );
       }
     }
     for (const u of covertOverseers) {
@@ -207,6 +252,15 @@ export function OrgMapClient({
         `${ROLE_LABELS.staff} (ยังไม่อยู่ภายใต้องคมนตรี)`,
         st.role,
         ''
+      );
+    }
+    for (const sa of orphanSchoolAdmins) {
+      pushRow(
+        sa,
+        `${ROLE_LABELS.school_admin} (ยังไม่อยู่ภายใต้องคมนตรี)`,
+        sa.role,
+        '',
+        directorProvinces(toScope(sa), schools)
       );
     }
     downloadRowsAsXlsx(rows, 'org-map.xlsx', 'org-map');
@@ -259,8 +313,8 @@ export function OrgMapClient({
             <p className="text-sm text-slate-600 m-0 mt-1">
               {ROLE_LABELS.super_overseer} → {ROLE_LABELS.overseer} (
               {type1.length} คน) → สาขา{ROLE_LABELS.volunteer_center} /{' '}
-              {ROLE_LABELS.volunteer_border} / {ROLE_LABELS.staff} ตามจังหวัดที่ซ้อนทับ
-              (ดูอย่างเดียว)
+              {ROLE_LABELS.volunteer_border} / {ROLE_LABELS.staff} /{' '}
+              {ROLE_LABELS.school_admin} ตามจังหวัดที่ซ้อนทับ (ดูอย่างเดียว)
             </p>
           </div>
 
@@ -288,7 +342,7 @@ export function OrgMapClient({
                   ยังไม่มี{ROLE_LABELS.overseer}
                 </li>
               )}
-              {overseerBlocks.map(({ overseer, volunteers, staffKids }) => (
+              {overseerBlocks.map(({ overseer, volunteers, staffKids, schoolAdmins }) => (
                 <li key={overseer.id} className="org-map-tree__ov">
                   <div className="org-map-tree__ov-head">
                     <strong>{labelOf(overseer)}</strong>
@@ -337,6 +391,30 @@ export function OrgMapClient({
                         </ul>
                       )}
                     </div>
+                    <div className="org-map-tree__branch">
+                      <div className="org-map-tree__branch-title">
+                        {ROLE_LABELS.school_admin} ({schoolAdmins.length})
+                      </div>
+                      {schoolAdmins.length === 0 ? (
+                        <p className="text-xs text-slate-400 m-0">—</p>
+                      ) : (
+                        <ul className="org-map-tree__names">
+                          {schoolAdmins.map((sa) => {
+                            const provs = directorProvinces(toScope(sa), schools);
+                            return (
+                              <li key={sa.id}>
+                                {labelOf(sa)}
+                                {provs.length ? (
+                                  <span className="text-slate-400">
+                                    {provinceScopeText(provs)}
+                                  </span>
+                                ) : null}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      )}
+                    </div>
                   </div>
                 </li>
               ))}
@@ -368,7 +446,9 @@ export function OrgMapClient({
           )}
         </section>
 
-        {(orphanVolunteers.length > 0 || orphanStaff.length > 0) && (
+        {(orphanVolunteers.length > 0 ||
+          orphanStaff.length > 0 ||
+          orphanSchoolAdmins.length > 0) && (
           <section className="ed-card p-4 space-y-3">
             <h2 className="font-bold text-tm-blue m-0 text-base">
               ยังไม่อยู่ภายใต้องคมนตรีใด
@@ -402,6 +482,26 @@ export function OrgMapClient({
                   {orphanStaff.map((st) => (
                     <li key={st.id}>{labelOf(st)}</li>
                   ))}
+                </ul>
+              </div>
+            )}
+            {orphanSchoolAdmins.length > 0 && (
+              <div>
+                <div className="text-sm font-semibold mb-1">
+                  {ROLE_LABELS.school_admin} ({orphanSchoolAdmins.length})
+                </div>
+                <ul className="text-sm m-0 pl-5 space-y-0.5">
+                  {orphanSchoolAdmins.map((sa) => {
+                    const provs = directorProvinces(toScope(sa), schools);
+                    return (
+                      <li key={sa.id}>
+                        {labelOf(sa)}
+                        {provs.length
+                          ? provinceScopeText(provs)
+                          : ' · ยังไม่พบจังหวัดโรงเรียน'}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             )}

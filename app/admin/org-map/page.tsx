@@ -41,7 +41,8 @@ export default async function AdminOrgMapPage() {
       <h1 className="ed-section-title mb-2">แผนผังสายบังคับบัญชา</h1>
       <p className="text-slate-600 mb-4 text-sm">
         ภาพรวมสายงาน (ดูอย่างเดียว) — ประธานโครงการ → องคมนตรี → สาขาอาสาสมัคร /
-        ศึกษานิเทศก์ ตามจังหวัดที่ซ้อนทับ · มอบหมายพื้นที่ที่หน้ามอบหมายพื้นที่จัดการ
+        ศึกษานิเทศก์ / ผู้ดูแลโรงเรียน ตามจังหวัดที่ซ้อนทับ ·
+        มอบหมายพื้นที่ที่หน้ามอบหมายพื้นที่จัดการ
       </p>
       <OrgMapClient accounts={fieldAccounts} schools={schools} />
     </div>
