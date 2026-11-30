@@ -2,21 +2,45 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import type { ContractTeacher } from '@/lib/mock/contract-teachers';
+import type { ContractTeacher } from '@/lib/contract-teachers/types';
+import { formatThaiDate, formatThaiYearMonth } from '@/lib/format/date';
+
+function currentPeriodText(t: ContractTeacher): string {
+  const p = t.periods.find((x) => x.start_period || x.end_period);
+  if (!p) return '—';
+  const s = p.start_period ? formatThaiDate(p.start_period) : '—';
+  const e = p.end_period ? formatThaiDate(p.end_period) : 'ปัจจุบัน';
+  return `${s} – ${e}`;
+}
+
+function latestTestText(t: ContractTeacher): string {
+  const p = t.periods.find((x) => x.test1 || x.test2);
+  if (!p) return '—';
+  const parts = [p.test1, p.test2]
+    .filter((v): v is string => Boolean(v))
+    .map((v) => formatThaiYearMonth(v.slice(0, 7)));
+  return parts.length ? parts.join(' · ') : '—';
+}
 
 export function ContractTeachersClient({
   teachers,
-  canModify,
 }: {
   teachers: ContractTeacher[];
-  canModify: boolean;
 }) {
   const [q, setQ] = useState('');
   const [province, setProvince] = useState('');
+  const [status, setStatus] = useState('');
 
   const provinces = useMemo(
     () =>
       [...new Set(teachers.map((t) => t.province).filter(Boolean))].sort((a, b) =>
+        a.localeCompare(b, 'th')
+      ),
+    [teachers]
+  );
+  const statuses = useMemo(
+    () =>
+      [...new Set(teachers.map((t) => t.status).filter(Boolean))].sort((a, b) =>
         a.localeCompare(b, 'th')
       ),
     [teachers]
@@ -26,15 +50,17 @@ export function ContractTeachersClient({
     const needle = q.trim().toLowerCase();
     return teachers.filter((t) => {
       if (province && t.province !== province) return false;
+      if (status && t.status !== status) return false;
       if (!needle) return true;
       return (
         t.full_name.toLowerCase().includes(needle) ||
-        t.school_name.toLowerCase().includes(needle) ||
-        (t.subject ?? '').toLowerCase().includes(needle) ||
+        t.school.toLowerCase().includes(needle) ||
+        (t.degree_1 ?? '').toLowerCase().includes(needle) ||
+        (t.degree_2 ?? '').toLowerCase().includes(needle) ||
         t.id.toLowerCase().includes(needle)
       );
     });
-  }, [teachers, q, province]);
+  }, [teachers, q, province, status]);
 
   return (
     <div className="space-y-4">
@@ -45,7 +71,7 @@ export function ContractTeachersClient({
             className="form-input min-w-[14rem]"
             value={q}
             onChange={(e) => setQ(e.target.value)}
-            placeholder="ชื่อ / โรงเรียน / วิชา"
+            placeholder="ชื่อ / โรงเรียน / วุฒิ / รหัส"
           />
         </label>
         <label className="grid gap-1 text-sm font-semibold">
@@ -63,11 +89,21 @@ export function ContractTeachersClient({
             ))}
           </select>
         </label>
-        {canModify ? (
-          <span className="text-xs text-tm-blue font-semibold pb-2">
-            สิทธิ์แก้ไข (mock)
-          </span>
-        ) : null}
+        <label className="grid gap-1 text-sm font-semibold">
+          สถานะ
+          <select
+            className="form-input"
+            value={status}
+            onChange={(e) => setStatus(e.target.value)}
+          >
+            <option value="">ทั้งหมด</option>
+            {statuses.map((s) => (
+              <option key={s} value={s}>
+                {s}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <div className="ed-card overflow-x-auto">
@@ -75,10 +111,11 @@ export function ContractTeachersClient({
           <thead>
             <tr className="bg-slate-50 text-left">
               <th className="p-3">ชื่อ</th>
-              <th className="p-3">วิชา</th>
+              <th className="p-3">วุฒิการศึกษา</th>
               <th className="p-3">โรงเรียน</th>
               <th className="p-3">จังหวัด</th>
-              <th className="p-3">สัญญา</th>
+              <th className="p-3">ช่วงสัญญาล่าสุด</th>
+              <th className="p-3">การทดสอบล่าสุด</th>
               <th className="p-3">สถานะ</th>
               <th className="p-3" />
             </tr>
@@ -86,21 +123,29 @@ export function ContractTeachersClient({
           <tbody>
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={7} className="p-4 text-slate-500">
+                <td colSpan={8} className="p-4 text-slate-500">
                   ไม่พบข้อมูล
                 </td>
               </tr>
             ) : (
               filtered.map((t) => (
-                <tr key={t.id} className="border-t border-slate-100">
-                  <td className="p-3 font-medium">
-                    {[t.name_prefix, t.full_name].filter(Boolean).join(' ')}
+                <tr key={t.id} className="border-t border-slate-100 align-top">
+                  <td className="p-3 font-medium">{t.full_name}</td>
+                  <td className="p-3">
+                    {t.degree_1 || t.degree_2 ? (
+                      <>
+                        {t.degree_1 ? <div>{t.degree_1}</div> : null}
+                        {t.degree_2 ? <div>{t.degree_2}</div> : null}
+                      </>
+                    ) : (
+                      '—'
+                    )}
                   </td>
-                  <td className="p-3">{t.subject || '—'}</td>
-                  <td className="p-3">{t.school_name}</td>
-                  <td className="p-3">{t.province}</td>
-                  <td className="p-3">{t.contract_type}</td>
-                  <td className="p-3">{t.status}</td>
+                  <td className="p-3">{t.school || '—'}</td>
+                  <td className="p-3">{t.province || '—'}</td>
+                  <td className="p-3">{currentPeriodText(t)}</td>
+                  <td className="p-3">{latestTestText(t)}</td>
+                  <td className="p-3">{t.status || '—'}</td>
                   <td className="p-3 text-right">
                     <Link
                       href={`/contract-teachers/${t.id}`}
@@ -116,7 +161,7 @@ export function ContractTeachersClient({
         </table>
       </div>
       <p className="text-xs text-slate-500 m-0">
-        แสดง {filtered.length} จาก {teachers.length} คน · ข้อมูลจำลอง
+        แสดง {filtered.length} จาก {teachers.length} คน
       </p>
     </div>
   );

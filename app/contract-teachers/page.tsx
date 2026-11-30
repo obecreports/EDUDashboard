@@ -6,9 +6,12 @@ import { normalizeRole, PAGE_BANNERS } from '@/lib/types';
 import { PageSkeleton } from '@/components/ui/PageSkeleton';
 import { PageBanner } from '@/components/layout/PageBanner';
 import { ContractTeachersClient } from '@/components/contract-teachers/ContractTeachersClient';
-import { listContractTeachers } from '@/lib/mock/contract-teachers';
-import { readContentAccessMapStored } from '@/lib/auth/user-store';
+import { readContentAccessMapStored, readStoredUsers } from '@/lib/auth/user-store';
 import { canAccess } from '@/lib/auth/content-access';
+import { redactContractTeacher } from '@/lib/contract-teachers/access';
+import { fetchContractTeachers } from '@/lib/supabase/contract-teachers';
+import { fetchSchools } from '@/lib/supabase/schools';
+import { filterSchoolsInDomain } from '@/lib/volunteers/directory';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,18 +27,32 @@ async function Body() {
     redirect('/dashboard');
   }
 
-  const teachers = listContractTeachers();
-  const canModify = canAccess(r, 'contract_teachers', 'modify', acl);
+  let teachers = await fetchContractTeachers();
+
+  if (isFieldRole(r) && !isAdminRole(r) && r !== 'super_overseer') {
+    const [schools, users] = await Promise.all([
+      fetchSchools().catch(() => []),
+      readStoredUsers().catch(() => []),
+    ]);
+    const scopedIds = new Set(
+      filterSchoolsInDomain(schools, profile, users).map((s) => String(s.school_id))
+    );
+    teachers = teachers.filter(
+      (t) => Boolean(t.school_id) && scopedIds.has(t.school_id)
+    );
+  }
+
+  teachers = teachers.map((t) => redactContractTeacher(t, r, acl));
 
   return (
     <>
       <PageBanner
         src={PAGE_BANNERS.schools}
         title="ครูอัตรจ้าง"
-        subtitle="รายชื่อครูอัตรจ้างในโครงการ (ข้อมูลจำลอง)"
+        subtitle="รายชื่อครูอัตรจ้างในโครงการ"
       />
       <div className="page-shell py-6">
-        <ContractTeachersClient teachers={teachers} canModify={canModify} />
+        <ContractTeachersClient teachers={teachers} />
       </div>
     </>
   );

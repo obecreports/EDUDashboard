@@ -3,7 +3,7 @@ import { redirect } from 'next/navigation';
 import { getSessionProfile } from '@/lib/auth/session';
 import { isFieldRole, isAdminRole } from '@/lib/auth/scope';
 import { formatPersonLabel, normalizeRole } from '@/lib/types';
-import { PageSkeleton } from '@/components/ui/PageSkeleton';
+import { HomeHubSkeleton } from '@/components/ui/PageSkeleton';
 import { HomeHubClient } from '@/components/home/HomeHubClient';
 import { fetchSchools } from '@/lib/supabase/schools';
 import { readStoredUsers } from '@/lib/auth/user-store';
@@ -90,7 +90,7 @@ async function HomeBody() {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<PageSkeleton rows={8} />}>
+    <Suspense fallback={<HomeHubSkeleton />}>
       <HomeBody />
     </Suspense>
   );

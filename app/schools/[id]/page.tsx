@@ -39,7 +39,9 @@ import {
   isOverseerType2,
   normalizeRole,
 } from '@/lib/types';
-import { contractTeachersBySchool } from '@/lib/mock/contract-teachers';
+import { fetchContractTeachersBySchoolId } from '@/lib/supabase/contract-teachers';
+import { redactContractTeacher } from '@/lib/contract-teachers/access';
+import type { SchoolContractTeacherRow } from '@/lib/contract-teachers/types';
 import { fetchScholarshipStudentsBySchoolId } from '@/lib/supabase/scholarship-students';
 import { MOCK_USER_SEEDS } from '@/lib/auth/mock-users';
 import {
@@ -53,7 +55,7 @@ import {
   resolveSchoolSignUrl,
 } from '@/lib/supabase/school-buildings';
 
-export const revalidate = 60;
+export const dynamic = 'force-dynamic';
 
 async function SchoolDetailBody({ id }: { id: string }) {
   const [school, { profile, isAuthenticated }, contentAccessRaw] =
@@ -234,15 +236,21 @@ async function SchoolDetailBody({ id }: { id: string }) {
     educational_risk: s.educational_risk ?? null,
     behavioral_risk: s.behavioral_risk ?? null,
   }));
-  const contractTeacherRows = allowContractTab
-    ? contractTeachersBySchool(school.school_id).map((t) => ({
-        id: t.id,
-        name: [t.name_prefix, t.full_name].filter(Boolean).join(' '),
-        subject: t.subject,
-        contract_type: t.contract_type,
-        status: t.status,
-      }))
+  const contractTeacherDb = allowContractTab
+    ? await fetchContractTeachersBySchoolId(school.school_id)
     : [];
+  const contractTeacherRows: SchoolContractTeacherRow[] = contractTeacherDb.map(
+    (raw) => {
+      const t = redactContractTeacher(raw, viewerRole, contentAccess);
+      return {
+        id: t.id,
+        name: t.full_name,
+        degree_1: t.degree_1,
+        degree_2: t.degree_2,
+        status: t.status,
+      };
+    }
+  );
 
   const province = school.province?.trim() ?? '';
   const overseerNames = MOCK_USER_SEEDS.filter(

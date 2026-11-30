@@ -590,7 +590,7 @@ export const PROTECTED_ROUTES: { prefix: string; roles: UserRole[] }[] = [
   { prefix: '/calendar', roles: FIELD_ROLES },
   { prefix: '/reports', roles: FIELD_ROLES },
   { prefix: '/scholarship-students', roles: [...FIELD_ROLES, ...ADMIN_ROLES] },
-  { prefix: '/contract-teachers', roles: FIELD_ROLES },
+  { prefix: '/contract-teachers', roles: [...FIELD_ROLES, ...ADMIN_ROLES] },
   { prefix: '/tickets', roles: [...FIELD_ROLES, ...ADMIN_ROLES] },
   {
     prefix: '/overseer',

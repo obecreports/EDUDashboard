@@ -78,7 +78,11 @@ export type ContentResourceId =
   | 'ss_fund'
   | 'ss_project'
   | 'ss_friends'
-  | 'ss_family';
+  | 'ss_family'
+  // contract_teachers sections
+  | 'ct_teacher'
+  | 'ct_history'
+  | 'ct_testing';
 
 export type ContentAccessMap = Record<
   ContentResourceId,
@@ -118,6 +122,12 @@ const SS_SECTIONS: { id: ContentResourceId; label: string }[] = [
   { id: 'ss_project', label: 'ประวัติโครงการ' },
   { id: 'ss_friends', label: 'เพื่อน' },
   { id: 'ss_family', label: 'ครอบครัว' },
+];
+
+const CT_SECTIONS: { id: ContentResourceId; label: string }[] = [
+  { id: 'ct_teacher', label: 'ข้อมูลครู' },
+  { id: 'ct_history', label: 'ประวัติการจ้างงาน' },
+  { id: 'ct_testing', label: 'ผลการทดสอบ' },
 ];
 
 const SCHOOL_TAB_SECTIONS: { id: ContentResourceId; label: string }[] = [
@@ -203,10 +213,11 @@ export const CONTENT_PAGES: ContentPageDef[] = [
   {
     id: 'contract_teachers',
     label: 'ครูอัตรจ้าง',
-    sections: [],
+    sections: CT_SECTIONS,
     accessMode: 'view_edit',
     pageVisibility: true,
     visibilityIncludesHidden: true,
+    childMode: 'binary',
     supportsSensitivity: true,
   },
   {
@@ -632,6 +643,9 @@ export const DEFAULT_CONTENT_ACCESS: ContentAccessMap = {
   ss_project: SCHOLARSHIP_SECTION,
   ss_friends: SCHOLARSHIP_SECTION,
   ss_family: SCHOLARSHIP_SECTION,
+  ct_teacher: SCHOLARSHIP_SECTION,
+  ct_history: SCHOLARSHIP_SECTION,
+  ct_testing: SCHOLARSHIP_SECTION,
 };
 
 export const CONTENT_ACCESS_SETTING_KEY = 'content_access_map';

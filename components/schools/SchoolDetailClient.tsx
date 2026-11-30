@@ -378,13 +378,8 @@ function riskBadge(value: string | null | undefined) {
   return <span className="school-risk-badge school-risk-badge--warn">{v}</span>;
 }
 
-export type SchoolContractTeacherRow = {
-  id: string;
-  name: string;
-  subject?: string;
-  contract_type: string;
-  status: string;
-};
+export type { SchoolContractTeacherRow } from '@/lib/contract-teachers/types';
+import type { SchoolContractTeacherRow } from '@/lib/contract-teachers/types';
 
 export function SchoolDetailClient({
   school,
@@ -1733,20 +1728,27 @@ export function SchoolDetailClient({
             <table className="w-full text-sm">
               <thead>
                 <tr className="bg-slate-50 text-left">
-                  <th className="p-3">ชื่อ</th>
-                  <th className="p-3">วิชา</th>
-                  <th className="p-3">สัญญา</th>
+                  <th className="p-3">ชื่อ-นามสกุล</th>
+                  <th className="p-3">วุฒิการศึกษา</th>
                   <th className="p-3">สถานะ</th>
                   <th className="p-3" />
                 </tr>
               </thead>
               <tbody>
                 {contractTeachers.map((t) => (
-                  <tr key={t.id} className="border-t border-slate-100">
+                  <tr key={t.id} className="border-t border-slate-100 align-top">
                     <td className="p-3 font-medium">{t.name}</td>
-                    <td className="p-3">{t.subject || '—'}</td>
-                    <td className="p-3">{t.contract_type}</td>
-                    <td className="p-3">{t.status}</td>
+                    <td className="p-3">
+                      {t.degree_1 || t.degree_2 ? (
+                        <>
+                          {t.degree_1 ? <div>{t.degree_1}</div> : null}
+                          {t.degree_2 ? <div>{t.degree_2}</div> : null}
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="p-3">{t.status || '—'}</td>
                     <td className="p-3 text-right">
                       <Link
                         href={`/contract-teachers/${t.id}`}

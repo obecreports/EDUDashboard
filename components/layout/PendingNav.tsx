@@ -1,7 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useRef, useState } from 'react';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
 import {
   getGlobalLoadingCount,
   subscribeGlobalLoading,
@@ -48,17 +47,32 @@ function getRequestUrl(input: RequestInfo | URL): string {
   return '';
 }
 
+/** True when the request targets the page the user is already on. */
+function isSamePathRequest(url: string): boolean {
+  try {
+    const target = new URL(url, window.location.href);
+    return (
+      target.origin === window.location.origin &&
+      target.pathname === window.location.pathname
+    );
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Loading model:
+ * - Page change  -> route skeletons (loading.tsx); no spinner here.
+ * - Same page    -> spinner for Server Actions, mutating fetches, and RSC
+ *                   refreshes of the current path (router.refresh()).
+ */
 function shouldTrackFetch(
   input: RequestInfo | URL,
   init: RequestInit | undefined
-): { track: boolean; isMutationOrAction: boolean } {
+): boolean {
   const url = getRequestUrl(input);
-  if (url.includes('/_next/') || url.includes('/__nextjs')) {
-    return { track: false, isMutationOrAction: false };
-  }
-  if (getRequestHeader(input, init, 'x-no-global-pending') === '1') {
-    return { track: false, isMutationOrAction: false };
-  }
+  if (url.includes('/_next/') || url.includes('/__nextjs')) return false;
+  if (getRequestHeader(input, init, 'x-no-global-pending') === '1') return false;
 
   const method = (
     init?.method ||
@@ -74,9 +88,7 @@ function shouldTrackFetch(
     method === 'PATCH' ||
     method === 'DELETE';
 
-  if (hasNextAction || isMutatingMethod) {
-    return { track: true, isMutationOrAction: true };
-  }
+  if (hasNextAction || isMutatingMethod) return true;
 
   const isRsc = getRequestHeader(input, init, 'RSC') === '1';
   if (isRsc) {
@@ -89,118 +101,17 @@ function shouldTrackFetch(
       getRequestHeader(input, init, 'Next-Router-Segment-Prefetch') != null ||
       getRequestHeader(input, init, 'Purpose') === 'prefetch' ||
       Boolean(getRequestHeader(input, init, 'Sec-Purpose')?.includes('prefetch'));
-    if (!isPrefetch) {
-      return { track: true, isMutationOrAction: false };
-    }
+    if (!isPrefetch && isSamePathRequest(url)) return true;
   }
 
-  return { track: false, isMutationOrAction: false };
+  return false;
 }
 
 function PendingNavInner() {
-  const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchKey = searchParams?.toString() ?? '';
-
-  const [navPending, setNavPending] = useState(false);
   const [fetchCount, setFetchCount] = useState(0);
   const [manualCount, setManualCount] = useState(() => getGlobalLoadingCount());
-  const clearTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    setNavPending(false);
-    if (clearTimer.current) {
-      clearTimeout(clearTimer.current);
-      clearTimer.current = null;
-    }
-    if (settleTimer.current) {
-      clearTimeout(settleTimer.current);
-      settleTimer.current = null;
-    }
-  }, [pathname, searchKey]);
 
   useEffect(() => subscribeGlobalLoading(setManualCount), []);
-
-  useEffect(() => {
-    const armPending = () => {
-      setTimeout(() => {
-        setNavPending(true);
-        if (clearTimer.current) clearTimeout(clearTimer.current);
-        clearTimer.current = setTimeout(() => setNavPending(false), 12000);
-      }, 0);
-    };
-
-    const onClick = (e: MouseEvent) => {
-      if (e.defaultPrevented || e.button !== 0) return;
-      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-      const el = (e.target as Element | null)?.closest?.(
-        'a[href]'
-      ) as HTMLAnchorElement | null;
-      if (!el) return;
-      if (
-        el.dataset.noPending === '1' ||
-        el.getAttribute('data-no-pending') === '1'
-      ) {
-        return;
-      }
-      const href = el.getAttribute('href');
-      if (
-        !href ||
-        href.startsWith('#') ||
-        href.startsWith('mailto:') ||
-        href.startsWith('tel:') ||
-        href.startsWith('javascript:') ||
-        href.startsWith('blob:') ||
-        href.startsWith('data:')
-      ) {
-        return;
-      }
-      if (el.target === '_blank' || el.hasAttribute('download')) return;
-      try {
-        const url = new URL(href, window.location.href);
-        if (url.origin !== window.location.origin) return;
-        if (
-          url.pathname === window.location.pathname &&
-          url.search === window.location.search
-        ) {
-          return;
-        }
-      } catch {
-        return;
-      }
-      armPending();
-    };
-
-    const onSubmit = (e: Event) => {
-      if (e.defaultPrevented) return;
-      const form = e.target as HTMLFormElement | null;
-      if (!form || form.tagName !== 'FORM') return;
-      if (
-        form.dataset.noPending === '1' ||
-        form.getAttribute('data-no-pending') === '1' ||
-        form.getAttribute('data-nopending') === '1'
-      ) {
-        return;
-      }
-      armPending();
-    };
-
-    const onPopState = () => {
-      setNavPending(false);
-    };
-
-    document.addEventListener('click', onClick, true);
-    document.addEventListener('submit', onSubmit, true);
-    window.addEventListener('popstate', onPopState);
-    return () => {
-      document.removeEventListener('click', onClick, true);
-      document.removeEventListener('submit', onSubmit, true);
-      window.removeEventListener('popstate', onPopState);
-      if (clearTimer.current) clearTimeout(clearTimer.current);
-      if (settleTimer.current) clearTimeout(settleTimer.current);
-    };
-  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.fetch !== 'function') {
@@ -216,12 +127,9 @@ function PendingNavInner() {
     };
 
     const wrappedFetch: typeof window.fetch = async (input, init) => {
-      const { track, isMutationOrAction } = shouldTrackFetch(input, init);
-      if (!track) {
+      if (!shouldTrackFetch(input, init)) {
         return originalFetch.call(window, input, init);
       }
-
-      const startHref = window.location.pathname + window.location.search;
       activeLocal += 1;
       publishFetchCount(activeLocal);
       try {
@@ -229,15 +137,6 @@ function PendingNavInner() {
       } finally {
         activeLocal = Math.max(0, activeLocal - 1);
         publishFetchCount(activeLocal);
-        if (isMutationOrAction && activeLocal === 0) {
-          if (settleTimer.current) clearTimeout(settleTimer.current);
-          settleTimer.current = setTimeout(() => {
-            const nowHref = window.location.pathname + window.location.search;
-            if (nowHref === startHref && activeLocal === 0) {
-              setNavPending(false);
-            }
-          }, 180);
-        }
       }
     };
 
@@ -249,7 +148,7 @@ function PendingNavInner() {
     };
   }, []);
 
-  const visible = navPending || fetchCount > 0 || manualCount > 0;
+  const visible = fetchCount > 0 || manualCount > 0;
   if (!visible) return null;
 
   return (
@@ -269,8 +168,9 @@ function PendingNavInner() {
 }
 
 /**
- * Global icon-only loading modal shown on internal link navigations,
- * form submissions, Server Actions, Storage uploads, and PDF exports.
+ * Global icon-only loading modal for work that keeps the user on the same page:
+ * Server Actions, mutating requests, refreshes, Storage uploads, PDF exports.
+ * Page changes show route skeletons instead (see `loading.tsx` files).
  */
 export function PendingNav() {
   return (
