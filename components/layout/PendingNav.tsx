@@ -80,8 +80,13 @@ function shouldTrackFetch(
 
   const isRsc = getRequestHeader(input, init, 'RSC') === '1';
   if (isRsc) {
+    // Background prefetches (including <Link prefetch> full prefetch) are sent
+    // with priority "low"; only real navigations / refreshes use auto/high.
+    const priority = (init as { priority?: string } | undefined)?.priority;
     const isPrefetch =
+      priority === 'low' ||
       getRequestHeader(input, init, 'Next-Router-Prefetch') != null ||
+      getRequestHeader(input, init, 'Next-Router-Segment-Prefetch') != null ||
       getRequestHeader(input, init, 'Purpose') === 'prefetch' ||
       Boolean(getRequestHeader(input, init, 'Sec-Purpose')?.includes('prefetch'));
     if (!isPrefetch) {
