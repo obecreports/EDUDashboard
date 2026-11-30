@@ -680,6 +680,11 @@ a {
   pointer-events: all;
 }
 
+/* Login lock sits above the page-change overlay */
+.auth-lock {
+  z-index: 10000;
+}
+
 .nav-pending__card {
   display: grid;
   place-items: center;
@@ -7464,6 +7469,98 @@ html.dark .report-comment-box {
   padding: 0;
 }
 .ss-sections > .ss-card--violet { grid-column: 1 / -1; }
+/* Student grade card (เกรดเฉลี่ย) */
+.gpa-card {
+  padding: 1rem 1.1rem 1.15rem;
+  background: linear-gradient(180deg, #fbfdfc 0%, #f6faf8 100%);
+}
+.gpa-card__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.gpa-card__label {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #475569;
+}
+.gpa-card .gpa-card__select {
+  width: auto;
+  min-width: 11rem;
+  max-width: 100%;
+}
+.gpa-card__big {
+  margin: 0.4rem 0 0;
+  font-size: clamp(2.6rem, 5vw, 3.4rem);
+  line-height: 1;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  background: linear-gradient(135deg, #0f7a5a 0%, #0f766e 55%, #0e5f67 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.gpa-card__trendrow {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  margin-top: 0.35rem;
+}
+.gpa-card__chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.12rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: #e2e8f0;
+  color: #475569;
+}
+.gpa-card__chip--up { background: #d1fae5; color: #047857; }
+.gpa-card__chip--down { background: #fee2e2; color: #b91c1c; }
+.gpa-card__since {
+  font-size: 0.9rem;
+  color: #475569;
+}
+.gpa-card__meta {
+  margin: 0.7rem 0 0;
+  font-size: 0.85rem;
+  color: #475569;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem 1.25rem;
+}
+.gpa-card__meta b { color: #0f172a; font-weight: 700; }
+.gpa-card__note {
+  margin: 0.5rem 0 0;
+  font-size: 0.78rem;
+  color: #b45309;
+}
+.gpa-card__empty {
+  margin: 1rem 0 0.25rem;
+  padding: 1.25rem;
+  text-align: center;
+  color: #64748b;
+  font-size: 0.92rem;
+  border: 1px dashed #cbd5e1;
+  border-radius: 12px;
+  background: #fff;
+}
+.gpa-chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.9rem;
+  overflow: visible;
+}
+.gpa-chart__grid { stroke: #e2e8f0; stroke-width: 1; }
+.gpa-chart__tick { fill: #64748b; font-size: 11px; }
+.gpa-chart__line { fill: none; stroke: #0f766e; stroke-width: 2.25; stroke-linecap: round; stroke-linejoin: round; }
+.gpa-chart__end { fill: #0f172a; font-size: 12px; font-weight: 700; }
 
 /* ===== Login form submit (not navbar compact) ===== */
 .login-form__submit {

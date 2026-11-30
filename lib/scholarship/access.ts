@@ -60,8 +60,6 @@ const STUDENT_SCALAR_KEYS: ScholarshipFieldKey[] = [
   'health_details',
   'other_benefits',
   'benefit_period',
-  'average_gpa',
-  'job_history',
   'remaining_budget',
   'disbursed',
   'tuition_fee_disbursed',
@@ -198,10 +196,6 @@ export function redactScholarshipStudent(
     if (canViewScholarshipField(role, key, map)) continue;
     (out as Record<string, unknown>)[key] = undefined;
   }
-
-  // Sync legacy gpa
-  if (out.average_gpa == null) out.gpa = undefined;
-  else out.gpa = out.average_gpa;
 
   out.family_members = out.family_members.map((member) => {
     const next: ScholarshipFamilyMember = {

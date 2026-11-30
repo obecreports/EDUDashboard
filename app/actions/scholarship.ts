@@ -26,7 +26,6 @@ const VALID_STATUSES = new Set<ScholarshipStudentStatus>([
 
 const NUMERIC_SCALAR_KEYS = new Set<ScholarshipFieldKey>([
   'annual_family_income',
-  'average_gpa',
   'remaining_budget',
   'disbursed',
   'tuition_fee_disbursed',
@@ -77,8 +76,6 @@ const SCALAR_DB_KEYS: ScholarshipFieldKey[] = [
   'health_details',
   'other_benefits',
   'benefit_period',
-  'average_gpa',
-  'job_history',
   'remaining_budget',
   'disbursed',
   'tuition_fee_disbursed',
@@ -189,13 +186,6 @@ export async function updateScholarshipStudentAction(
       const parsed = parseNullableNumber(rawVal);
       if (!parsed.ok) {
         return { ok: false, error: `ค่าตัวเลขไม่ถูกต้อง (${key})` };
-      }
-      if (
-        key === 'average_gpa' &&
-        parsed.value != null &&
-        (parsed.value < 0 || parsed.value > 4)
-      ) {
-        return { ok: false, error: 'เกรดเฉลี่ยต้องอยู่ระหว่าง 0.00 ถึง 4.00' };
       }
       scalarPatch[key] = parsed.value;
       continue;

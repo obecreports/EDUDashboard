@@ -87,11 +87,6 @@ export type ScholarshipStudent = {
   health_details?: string;
   other_benefits?: string;
   benefit_period?: string;
-  // Performance
-  average_gpa?: number;
-  /** @deprecated use average_gpa */
-  gpa?: number;
-  job_history?: string;
   // Fund
   remaining_budget?: number;
   disbursed?: number;
@@ -188,9 +183,6 @@ export const MOCK_SCHOLARSHIP_STUDENTS: ScholarshipStudent[] = [
     health_details: 'ไม่มีโรคประจำตัว',
     other_benefits: 'ประกันสุขภาพถ้วนหน้า',
     benefit_period: 'ตลอดปีการศึกษา',
-    average_gpa: 3.45,
-    gpa: 3.45,
-    job_history: 'ช่วยงานร้านค้าชุมชนช่วงปิดเทอม',
     remaining_budget: 12000,
     disbursed: 18000,
     tuition_fee_disbursed: 8000,
@@ -282,9 +274,6 @@ export const MOCK_SCHOLARSHIP_STUDENTS: ScholarshipStudent[] = [
     health_details: 'แพ้ฝุ่นและเกสรดอกไม้',
     other_benefits: 'ทุนอาหารกลางวัน',
     benefit_period: 'ปีการศึกษา 2567',
-    average_gpa: 3.82,
-    gpa: 3.82,
-    job_history: 'ฝึกงานห้องพยาบาลโรงเรียน',
     remaining_budget: 0,
     disbursed: 35000,
     tuition_fee_disbursed: 15000,

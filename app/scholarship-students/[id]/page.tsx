@@ -10,6 +10,7 @@ import { readContentAccessMapStored } from '@/lib/auth/user-store';
 import { canAccess } from '@/lib/auth/content-access';
 import {
   anyScholarshipFieldModifiable,
+  canViewScholarshipField,
   editableFieldKeys,
   redactScholarshipStudent,
   visibleFieldKeys,
@@ -17,6 +18,7 @@ import {
 import { isScholarshipStudentInEditDomain } from '@/lib/scholarship/domain';
 import { fetchScholarshipStudentById } from '@/lib/supabase/scholarship-students';
 import { fetchSchools } from '@/lib/supabase/schools';
+import { fetchScholarshipGradesByStudentId } from '@/lib/supabase/scholarship-grades';
 
 export const dynamic = 'force-dynamic';
 
@@ -50,6 +52,9 @@ async function Body({ id }: { id: string }) {
   const editableKeys = inEditDomain ? editableFieldKeys(r, acl) : [];
   const canEdit = aclCanEdit && inEditDomain;
   const name = [student.name_prefix, student.full_name].filter(Boolean).join(' ');
+  const grades = canViewScholarshipField(r, 'grade_history', acl)
+    ? await fetchScholarshipGradesByStudentId(raw.id)
+    : null;
 
   return (
     <>
@@ -64,6 +69,7 @@ async function Body({ id }: { id: string }) {
           visibleKeys={visibleKeys}
           editableKeys={editableKeys}
           canEdit={canEdit}
+          grades={grades}
         />
       </div>
     </>

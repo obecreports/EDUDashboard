@@ -72,7 +72,6 @@ const STUDENT_TEXT_COLS = [
   'friend_name_1',
   'friend_name_2',
   'contactable_guardian',
-  'job_history',
   'travel_method',
   'career_goal',
   'advisor_name',
@@ -88,7 +87,6 @@ const STUDENT_NUM_COLS = [
   'tuition_fee_disbursed',
   'individual_disbursement',
   'total_scholarship',
-  'average_gpa',
 ];
 
 async function loadEnvLocal() {

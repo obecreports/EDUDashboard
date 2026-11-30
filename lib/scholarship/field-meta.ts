@@ -67,9 +67,8 @@ export type ScholarshipFieldKey =
   | 'health_details'
   | 'other_benefits'
   | 'benefit_period'
-  // performance
-  | 'average_gpa'
-  | 'job_history'
+  // performance (read-only grade card built from scholarship_grades)
+  | 'grade_history'
   // fund
   | 'remaining_budget'
   | 'disbursed'
@@ -327,16 +326,10 @@ export const SCHOLARSHIP_FIELD_META: ScholarshipFieldMeta[] = [
   },
   // Performance
   {
-    key: 'average_gpa',
+    key: 'grade_history',
     label: 'เกรดเฉลี่ย',
     section: 'ss_performance',
     sensitivity: 1,
-  },
-  {
-    key: 'job_history',
-    label: 'ประวัติการทำงาน',
-    section: 'ss_performance',
-    sensitivity: 2,
   },
   // Fund
   {

@@ -65,7 +65,6 @@ function mapStudent(
   row: Record<string, unknown>,
   family: ScholarshipFamilyMember[] = []
 ): ScholarshipStudent {
-  const gpa = num(row.average_gpa);
   return {
     id: String(row.id),
     student_code: text(row.student_code) || String(row.id),
@@ -120,9 +119,6 @@ function mapStudent(
     health_details: text(row.health_details),
     other_benefits: text(row.other_benefits),
     benefit_period: text(row.benefit_period),
-    average_gpa: gpa,
-    gpa,
-    job_history: text(row.job_history),
     remaining_budget: num(row.remaining_budget),
     disbursed: num(row.disbursed),
     tuition_fee_disbursed: num(row.tuition_fee_disbursed),

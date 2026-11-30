@@ -1,11 +1,14 @@
 'use client';
 
-import { Suspense, useState } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { loginAction } from '@/app/actions/auth';
+import { AuthLockOverlay } from '@/components/auth/AuthLockOverlay';
 import { PasswordField } from '@/components/auth/PasswordField';
 
 const INVALID_LOGIN_MSG = 'เข้าสู่ระบบไม่สำเร็จ กรุณาลองอีกครั้ง';
+/** Release the lock if the redirect never happens */
+const LOCK_FAILSAFE_MS = 20000;
 
 function LoginFormInner() {
   const searchParams = useSearchParams();
@@ -15,7 +18,18 @@ function LoginFormInner() {
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
+  // Back/forward cache can restore this page still locked
+  useEffect(() => {
+    const onShow = (e: PageTransitionEvent) => {
+      if (e.persisted) setSubmitting(false);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
   return (
+    <>
+    <AuthLockOverlay active={submitting} />
     <form
       className="panel-card space-y-4"
       data-no-pending="1"
@@ -37,6 +51,8 @@ function LoginFormInner() {
               return;
             }
             if (res?.redirectTo) {
+              // Stay locked until the browser leaves this page
+              window.setTimeout(() => setSubmitting(false), LOCK_FAILSAFE_MS);
               window.location.assign(res.redirectTo);
               return;
             }
@@ -90,6 +106,7 @@ function LoginFormInner() {
         {submitting ? 'กำลังเข้าสู่ระบบ…' : 'เข้าสู่ระบบ'}
       </button>
     </form>
+    </>
   );
 }
 

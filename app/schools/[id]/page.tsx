@@ -43,6 +43,8 @@ import { fetchContractTeachersBySchoolId } from '@/lib/supabase/contract-teacher
 import { redactContractTeacher } from '@/lib/contract-teachers/access';
 import type { SchoolContractTeacherRow } from '@/lib/contract-teachers/types';
 import { fetchScholarshipStudentsBySchoolId } from '@/lib/supabase/scholarship-students';
+import { fetchGradeAveragesByStudentIds } from '@/lib/supabase/scholarship-grades';
+import { canViewScholarshipField } from '@/lib/scholarship/access';
 import { MOCK_USER_SEEDS } from '@/lib/auth/mock-users';
 import {
   canAccess,
@@ -226,13 +228,18 @@ async function SchoolDetailBody({ id }: { id: string }) {
   const scholarshipDb = allowScholarshipTab
     ? await fetchScholarshipStudentsBySchoolId(school.school_id)
     : [];
+  const gradeAverages =
+    allowScholarshipTab &&
+    canViewScholarshipField(viewerRole, 'grade_history', contentAccess)
+      ? await fetchGradeAveragesByStudentIds(scholarshipDb.map((s) => s.id))
+      : new Map<string, number>();
   const scholarshipRows = scholarshipDb.map((s) => ({
     id: s.id,
     name: [s.name_prefix, s.full_name].filter(Boolean).join(' '),
     grade_level: s.grade_level,
     scholarship_type: s.scholarship_type,
     status: s.status,
-    average_gpa: s.average_gpa ?? s.gpa ?? null,
+    average_gpa: gradeAverages.get(s.id) ?? null,
     educational_risk: s.educational_risk ?? null,
     behavioral_risk: s.behavioral_risk ?? null,
   }));

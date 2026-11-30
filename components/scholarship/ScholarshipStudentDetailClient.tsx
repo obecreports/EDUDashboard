@@ -37,6 +37,8 @@ import {
   fieldsForSection,
   type ScholarshipFieldKey,
 } from '@/lib/scholarship/field-meta';
+import { StudentGradeCard } from '@/components/scholarship/StudentGradeCard';
+import type { ScholarshipGradeRow } from '@/lib/scholarship/grades';
 
 const SECTION_THEME: Partial<
   Record<
@@ -97,7 +99,6 @@ const SECTION_THEME: Partial<
 };
 
 const NUMERIC_SCALAR_KEYS = new Set<ScholarshipFieldKey>([
-  'average_gpa',
   'annual_family_income',
   'remaining_budget',
   'disbursed',
@@ -169,7 +170,6 @@ function studentValue(
   student: ScholarshipStudent,
   key: ScholarshipFieldKey
 ): unknown {
-  if (key === 'average_gpa') return student.average_gpa ?? student.gpa;
   if (key === 'full_name') {
     return [student.name_prefix, student.full_name].filter(Boolean).join(' ');
   }
@@ -189,11 +189,14 @@ export function ScholarshipStudentDetailClient({
   visibleKeys,
   editableKeys,
   canEdit,
+  grades,
 }: {
   student: ScholarshipStudent;
   visibleKeys: ScholarshipFieldKey[];
   editableKeys: ScholarshipFieldKey[];
   canEdit: boolean;
+  /** Grade rows for the เกรดเฉลี่ย card; null when the role cannot view it */
+  grades: ScholarshipGradeRow[] | null;
 }) {
   const router = useRouter();
   const [student, setStudent] = useState(initial);
@@ -228,7 +231,6 @@ export function ScholarshipStudentDetailClient({
       if (NUMERIC_SCALAR_KEYS.has(key)) {
         const parsed = value.trim() === '' ? undefined : Number(value);
         bag[key] = parsed !== undefined && Number.isFinite(parsed) ? parsed : undefined;
-        if (key === 'average_gpa') next.gpa = next.average_gpa;
       } else if (key === 'can_contact_supervisor') {
         next.can_contact_supervisor = value === 'true';
       } else if (key === 'full_name') {
@@ -272,9 +274,7 @@ export function ScholarshipStudentDetailClient({
     const scalars: Partial<Record<ScholarshipFieldKey, unknown>> = {};
     for (const key of editableKeys) {
       if (key in MEMBER_FIELD_MAP) continue;
-      if (key === 'average_gpa') {
-        scalars[key] = student.average_gpa ?? student.gpa ?? null;
-      } else if (key === 'full_name') {
+      if (key === 'full_name') {
         scalars.full_name = student.full_name;
       } else {
         scalars[key] = (student as unknown as Record<string, unknown>)[key] ?? null;
@@ -869,6 +869,26 @@ export function ScholarshipStudentDetailClient({
                       ))}
                     </div>
                   ) : null}
+                </section>
+              );
+            }
+
+            if (sectionId === 'ss_performance') {
+              // Grade card replaces the old fields; null = role cannot view it
+              if (!grades) return null;
+              const perf = SECTION_THEME.ss_performance;
+              if (!perf) return null;
+              const PerfIcon = perf.icon;
+              return (
+                <section
+                  key={sectionId}
+                  className={`ss-card ss-card--grade ed-card ${perf.tint}`}
+                >
+                  <header className="ss-card__head">
+                    <PerfIcon size={18} />
+                    <h2>{perf.title}</h2>
+                  </header>
+                  <StudentGradeCard grades={grades} />
                 </section>
               );
             }
