@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import type { ContractTeacher } from '@/lib/contract-teachers/types';
+import { contractTeacherStatusLabel } from '@/lib/contract-teachers/status';
 import { formatThaiDate, formatThaiYearMonth } from '@/lib/format/date';
 
 function currentPeriodText(t: ContractTeacher): string {
@@ -40,7 +41,13 @@ export function ContractTeachersClient({
   );
   const statuses = useMemo(
     () =>
-      [...new Set(teachers.map((t) => t.status).filter(Boolean))].sort((a, b) =>
+      [
+        ...new Set(
+          teachers
+            .map((t) => contractTeacherStatusLabel(t.status, t.resign_date))
+            .filter(Boolean)
+        ),
+      ].sort((a, b) =>
         a.localeCompare(b, 'th')
       ),
     [teachers]
@@ -50,7 +57,7 @@ export function ContractTeachersClient({
     const needle = q.trim().toLowerCase();
     return teachers.filter((t) => {
       if (province && t.province !== province) return false;
-      if (status && t.status !== status) return false;
+      if (status && contractTeacherStatusLabel(t.status, t.resign_date) !== status) return false;
       if (!needle) return true;
       return (
         t.full_name.toLowerCase().includes(needle) ||
@@ -145,7 +152,9 @@ export function ContractTeachersClient({
                   <td className="p-3">{t.province || '—'}</td>
                   <td className="p-3">{currentPeriodText(t)}</td>
                   <td className="p-3">{latestTestText(t)}</td>
-                  <td className="p-3">{t.status || '—'}</td>
+                  <td className="p-3">
+                    {contractTeacherStatusLabel(t.status, t.resign_date) || '—'}
+                  </td>
                   <td className="p-3 text-right">
                     <Link
                       href={`/contract-teachers/${t.id}`}

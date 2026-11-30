@@ -248,6 +248,7 @@ async function SchoolDetailBody({ id }: { id: string }) {
         degree_1: t.degree_1,
         degree_2: t.degree_2,
         status: t.status,
+        resign_date: t.resign_date,
       };
     }
   );

@@ -7,7 +7,10 @@ import { Check, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { updateContractTeacherAction } from '@/app/actions/contract-teachers';
 import type { ContractTeacher } from '@/lib/contract-teachers/types';
 import type { ContractTeacherFieldKey } from '@/lib/contract-teachers/field-meta';
-import { isContractTeacherInactive } from '@/lib/contract-teachers/status';
+import {
+  contractTeacherStatusLabel,
+  isContractTeacherInactive,
+} from '@/lib/contract-teachers/status';
 import { formatThaiDate, formatThaiYearMonth } from '@/lib/format/date';
 
 type DraftPeriod = {
@@ -319,7 +322,7 @@ export function ContractTeacherDetailClient({
                       onChange={(e) => setS('status', e.target.value)}
                     />
                   ) : (
-                    scalars.status || '—'
+                    contractTeacherStatusLabel(scalars.status, scalars.resign_date) || '—'
                   )
                 )
               : null}

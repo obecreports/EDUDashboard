@@ -37,4 +37,6 @@ export type SchoolContractTeacherRow = {
   degree_1?: string;
   degree_2?: string;
   status: string;
+  /** YYYY-MM-DD; used to show พ้นสภาพ */
+  resign_date?: string;
 };

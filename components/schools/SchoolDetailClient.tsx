@@ -66,6 +66,7 @@ import {
   scoreYearToBeLabel,
 } from '@/lib/scores/years';
 import { statusFromScore } from '@/lib/theme/status';
+import { contractTeacherStatusLabel } from '@/lib/contract-teachers/status';
 import {
   canAccessSection,
   schoolTabResource,
@@ -1748,7 +1749,9 @@ export function SchoolDetailClient({
                         '—'
                       )}
                     </td>
-                    <td className="p-3">{t.status || '—'}</td>
+                    <td className="p-3">
+                      {contractTeacherStatusLabel(t.status, t.resign_date) || '—'}
+                    </td>
                     <td className="p-3 text-right">
                       <Link
                         href={`/contract-teachers/${t.id}`}
