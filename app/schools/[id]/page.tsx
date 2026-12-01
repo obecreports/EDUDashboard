@@ -22,6 +22,7 @@ import { SchoolDetailSkeleton } from '@/components/ui/PageSkeleton';
 import {
   canAccessSchoolDetail,
   canComment,
+  eventVisibleToSchoolRole,
   isAdminRole,
   isSchoolActionable,
 } from '@/lib/auth/scope';
@@ -37,6 +38,7 @@ import { fetchSiteVisitsForSchool } from '@/lib/supabase/site-visits';
 import {
   formatPersonLabel,
   isOverseerType2,
+  isSchoolAdminRole,
   normalizeRole,
 } from '@/lib/types';
 import { fetchContractTeachersBySchoolId } from '@/lib/supabase/contract-teachers';
@@ -195,8 +197,14 @@ async function SchoolDetailBody({ id }: { id: string }) {
     ])
   );
 
+  // School admin / director: only their own schedule (own/invited events + visits to their school)
+  const keepVisit = (e: (typeof dbVisits)[number]) =>
+    !isSchoolAdminRole(viewerRole) ||
+    eventVisibleToSchoolRole(e, profile?.id ?? '', profile?.assigned_schools ?? []);
+
   const cookieForSchool = cookieVisits
     .filter((e) => String(e.school_id) === String(school.school_id))
+    .filter(keepVisit)
     .map((e) => ({
       id: e.id,
       date: e.date,
@@ -206,7 +214,7 @@ async function SchoolDetailBody({ id }: { id: string }) {
       staff_name: userName.get(e.staff_id) ?? null,
     }));
 
-  const dbVisitMapped = dbVisits.map((e) => ({
+  const dbVisitMapped = dbVisits.filter(keepVisit).map((e) => ({
     id: e.id,
     date: e.date,
     activity: String(e.activity),

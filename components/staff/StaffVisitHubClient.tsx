@@ -87,12 +87,15 @@ export function StaffVisitHubClient({
   initialPersonIds = [],
   canCreateSchedule = true,
   canCreateReport = true,
+  restrictedScope = false,
 }: {
   events: StaffCalendarEvent[];
   schools: SchoolOpt[];
   managedCount: number;
   currentUserId: string;
   people?: PersonOpt[];
+  /** School admin / director: own schedule only, so no scope toggle or person filter */
+  restrictedScope?: boolean;
   /** Optional YYYY-MM-DD to focus after creating a schedule */
   focusDate?: string;
   initialView?: CalViewMode;
@@ -110,7 +113,7 @@ export function StaffVisitHubClient({
     initialView === 'list' ? 'list' : 'month'
   );
   const [personIds, setPersonIds] = useState<string[]>(() =>
-    parsePersonIdsParam(initialPersonIds.join(','))
+    restrictedScope ? [] : parsePersonIdsParam(initialPersonIds.join(','))
   );
   const [cursor, setCursor] = useState(() => {
     if (focusDate && /^\d{4}-\d{2}-\d{2}$/.test(focusDate)) {
@@ -410,23 +413,27 @@ export function StaffVisitHubClient({
 
         <div className="ed-card p-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <strong className="text-sm">มุมมอง</strong>
-            <div className="score-mode-switch" role="group" aria-label="ขอบเขตตารางนัด">
-              <button
-                type="button"
-                className={scopeView === 'mine' ? 'is-active' : ''}
-                onClick={() => setScopeView('mine')}
-              >
-                นัดของฉัน
-              </button>
-              <button
-                type="button"
-                className={scopeView === 'chain' ? 'is-active' : ''}
-                onClick={() => setScopeView('chain')}
-              >
-                นัดทั้งหมด
-              </button>
-            </div>
+            {restrictedScope ? null : (
+              <>
+                <strong className="text-sm">มุมมอง</strong>
+                <div className="score-mode-switch" role="group" aria-label="ขอบเขตตารางนัด">
+                  <button
+                    type="button"
+                    className={scopeView === 'mine' ? 'is-active' : ''}
+                    onClick={() => setScopeView('mine')}
+                  >
+                    นัดของฉัน
+                  </button>
+                  <button
+                    type="button"
+                    className={scopeView === 'chain' ? 'is-active' : ''}
+                    onClick={() => setScopeView('chain')}
+                  >
+                    นัดทั้งหมด
+                  </button>
+                </div>
+              </>
+            )}
             {canCreateSchedule ? (
               <div className="ml-auto hidden md:block">
                 <Link href={newScheduleHref} className="ed-btn ed-btn--primary ed-btn--sm">
@@ -435,7 +442,7 @@ export function StaffVisitHubClient({
               </div>
             ) : null}
           </div>
-          {people.length > 0 ? (
+          {!restrictedScope && people.length > 0 ? (
             <div className="max-w-md">
               <PersonMultiFilter
                 people={personFilterOpts}

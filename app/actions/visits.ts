@@ -25,10 +25,11 @@ import {
   statusToLegacy,
   type VisitStatusThai,
 } from '@/lib/visits/labels';
-import { normalizeRole, type OverseerTier } from '@/lib/types';
+import { isSchoolAdminRole, normalizeRole, type OverseerTier } from '@/lib/types';
 import {
   assertSchoolInActionScope,
   assertSchoolsInActionScope,
+  eventVisibleToSchoolRole,
   isFieldRole,
   scheduleInvitePeers,
   toScopeDirectory,
@@ -427,18 +428,31 @@ export async function listAllCookieCalendarEvents(): Promise<StaffCalendarEvent[
     return fetchSiteVisitsForStaff(profile.id);
   }
 
-  return (await readCalendarEvents()).map((e) => ({
+  const all = (await readCalendarEvents()).map((e) => ({
     ...e,
     activity: normalizeActivity(String(e.activity)) as CalendarActivity,
     status_th: e.status_th ?? normalizeStatus(e.status),
     status: statusToLegacy(e.status_th ?? normalizeStatus(e.status)),
   }));
+  // School admin / director: own schedule only
+  if (isSchoolAdminRole(normalizeRole(profile.role))) {
+    return all.filter((e) =>
+      eventVisibleToSchoolRole(e, profile.id, profile.assigned_schools ?? [])
+    );
+  }
+  return all;
 }
 
 export async function listCalendarEventsForStaffIds(
   staffIds: string[]
 ): Promise<StaffCalendarEvent[]> {
-  const ids = [...new Set(staffIds.filter(isDbUserId))];
+  const { isAuthenticated, profile } = await getSessionProfile();
+  if (!isAuthenticated || !profile) return [];
+  // School admin / director may only ever load their own events
+  const requested = isSchoolAdminRole(normalizeRole(profile.role))
+    ? [profile.id]
+    : staffIds;
+  const ids = [...new Set(requested.filter(isDbUserId))];
   if (!ids.length) return [];
   const batches = await Promise.all(ids.map((id) => fetchSiteVisitsForStaff(id)));
   const map = new Map<string, StaffCalendarEvent>();

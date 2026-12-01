@@ -198,7 +198,33 @@ function addOverlappingSpecialVolunteers(
 }
 
 /**
+ * Schedule visibility for school_admin / director logins: an event is visible only if
+ * they own it, are invited to it, or it is a visit to one of their own schools.
+ * Anything else (including super overseer events) is hidden.
+ */
+export function eventVisibleToSchoolRole(
+  event: {
+    staff_id: string;
+    participant_ids?: string[] | null;
+    school_id?: string | number | null;
+    school_ids?: Array<string | number> | null;
+  },
+  userId: string,
+  ownSchoolIds: Iterable<string | number>
+): boolean {
+  if (event.staff_id === userId) return true;
+  if ((event.participant_ids ?? []).includes(userId)) return true;
+  const own = new Set([...ownSchoolIds].map((s) => String(s).trim()).filter(Boolean));
+  if (own.size === 0) return false;
+  const eventSchools = [event.school_id, ...(event.school_ids ?? [])]
+    .filter((s) => s != null)
+    .map((s) => String(s).trim());
+  return eventSchools.some((s) => own.has(s));
+}
+
+/**
  * Calendar peer visibility:
+ * - school_admin / director: self only
  * - staff: self + overlapping Type 1s (by district→province) + special volunteers in those provinces + SO
  * - overseer Type 1: self + Type 2/Staff by province overlap + SO
  * - overseer Type 2: self + overlapping Type 1s + special volunteers in own provinces + SO
@@ -211,6 +237,9 @@ export function calendarPeers(
 ): string[] {
   const role = normalizeRole(user.role);
   const ids = new Set<string>([user.id]);
+
+  // School admin / director: own schedule only (no peers, no super overseer)
+  if (isSchoolAdminRole(role)) return [user.id];
 
   if (role === 'super_overseer') {
     for (const u of allUsers) {

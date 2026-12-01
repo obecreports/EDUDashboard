@@ -1,16 +1,26 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getSessionProfile } from '@/lib/auth/session';
+import { isDbOnlyMode } from '@/lib/auth/db-mode';
+import type { CalendarActivity } from '@/lib/auth/mock-users';
 import {
+  readCalendarEvents,
   readContentAccessMapStored,
   readStoredUsers,
 } from '@/lib/auth/user-store';
+import { fetchSiteVisitsForSchool } from '@/lib/supabase/site-visits';
+import {
+  normalizeActivity,
+  normalizeStatus,
+  statusToLegacy,
+} from '@/lib/visits/labels';
 import {
   listCalendarEventsForStaffIds,
   listMyCalendarEvents,
 } from '@/app/actions/visits';
 import {
   calendarPeers,
+  eventVisibleToSchoolRole,
   isFieldRole,
   schoolsInScope,
   toScopeDirectory,
@@ -22,6 +32,7 @@ import {
 import {
   formatPersonLabel,
   isOverseerType2,
+  isSchoolAdminRole,
   normalizeRole,
   PAGE_BANNERS,
   roleDisplayLabel,
@@ -87,8 +98,9 @@ export default async function CalendarPage({
       (e.participant_ids ?? []).some((id) => peerIds.has(id));
     if (isMine || isPeer) byId.set(e.id, e);
   }
-  const visibleEvents = [...byId.values()];
+  let visibleEvents = [...byId.values()];
   const directory = toScopeDirectory(users);
+  const schoolRole = isSchoolAdminRole(r);
   const jar = await cookies();
   const isT2 = isOverseerType2(r, profile.overseer_tier);
   const readableOpts = isT2
@@ -99,8 +111,45 @@ export default async function CalendarPage({
       }
     : {};
   const scoped = schoolsInScope(profile, schools, directory, readableOpts);
+
+  // School admin / director: own events + visits to their own school(s) only
+  if (schoolRole) {
+    const ownSchoolIds = scoped.map((s) => String(s.school_id));
+    const [schoolVisits, cookieEvents] = await Promise.all([
+      Promise.all(
+        ownSchoolIds.slice(0, 20).map((id) =>
+          fetchSiteVisitsForSchool(id).catch(() => [])
+        )
+      ),
+      isDbOnlyMode() ? Promise.resolve([]) : readCalendarEvents().catch(() => []),
+    ]);
+    const merged = new Map<string, (typeof myEvents)[number]>();
+    for (const e of [
+      ...(cookieEvents ?? []).map((e) => ({
+        ...e,
+        activity: normalizeActivity(String(e.activity)) as CalendarActivity,
+        status_th: e.status_th ?? normalizeStatus(e.status),
+        status: statusToLegacy(e.status_th ?? normalizeStatus(e.status)),
+      })),
+      ...schoolVisits.flat(),
+      ...(myEvents ?? []),
+    ]) {
+      if (eventVisibleToSchoolRole(e, profile.id, ownSchoolIds)) merged.set(e.id, e);
+    }
+    visibleEvents = [...merged.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+
+  const visiblePeopleIds = new Set<string>([profile.id]);
+  if (schoolRole) {
+    for (const e of visibleEvents) {
+      visiblePeopleIds.add(e.staff_id);
+      for (const pid of e.participant_ids ?? []) visiblePeopleIds.add(pid);
+    }
+  }
   const peerUsers = users
-    .filter((u) => peerIds.has(u.id) || u.id === profile.id)
+    .filter((u) =>
+      schoolRole ? visiblePeopleIds.has(u.id) : peerIds.has(u.id) || u.id === profile.id
+    )
     .map((u) => ({
       id: u.id,
       full_name:
@@ -141,6 +190,7 @@ export default async function CalendarPage({
         managedCount={scoped.length}
         currentUserId={profile.id}
         people={peerUsers}
+        restrictedScope={schoolRole}
         focusDate={sp.date ?? ''}
         initialView={initialView}
         initialPersonIds={initialPersonIds}
