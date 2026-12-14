@@ -123,20 +123,32 @@ function toSchoolFull(
 
 export function formatFetchError(e: unknown): string {
   if (!e) return 'Unknown error';
+  const parts: string[] = [];
   if (e instanceof Error) {
+    parts.push(e.message);
     const cause = (e as Error & { cause?: unknown }).cause;
-    if (cause instanceof Error) return `${e.message}: ${cause.message}`;
-    if (cause && typeof cause === 'object' && 'code' in cause) {
-      return `${e.message}: ${(cause as { code?: string }).code}`;
+    if (cause instanceof Error) parts.push(cause.message);
+    else if (cause && typeof cause === 'object' && 'code' in cause) {
+      parts.push(String((cause as { code?: string }).code));
+    } else if (cause) {
+      parts.push(String(cause));
     }
-    return e.message;
+  } else if (typeof e === 'object' && e !== null && 'message' in e) {
+    parts.push(String((e as { message: unknown }).message));
+    if ('code' in e) parts.push(String((e as { code: unknown }).code));
+  } else {
+    parts.push(String(e));
   }
-  if (typeof e === 'object' && e !== null && 'message' in e) {
-    const msg = String((e as { message: unknown }).message);
-    const code = 'code' in e ? String((e as { code: unknown }).code) : '';
-    return code ? `${msg} (${code})` : msg;
+  const joined = parts.filter(Boolean).join(' ');
+  // Node undici: "fetch failed" + ETIMEDOUT / ECONNREFUSED / AggregateError
+  if (
+    /fetch failed|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|AggregateError/i.test(
+      joined
+    )
+  ) {
+    return 'เชื่อมต่อฐานข้อมูลไม่สำเร็จ (เครือข่ายไปยัง Supabase) — ตรวจ VPN/ไฟร์วอลล์ หรือลองใหม่ภายหลัง';
   }
-  return String(e);
+  return joined || 'Unknown error';
 }
 
 /** Reference tables — long TTL (rarely change) */

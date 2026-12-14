@@ -241,7 +241,8 @@ export function calendarPeers(
   // School admin / director: own schedule only (no peers, no super overseer)
   if (isSchoolAdminRole(role)) return [user.id];
 
-  if (role === 'super_overseer') {
+  // Super overseer + super_admin: all field peers
+  if (role === 'super_overseer' || role === 'super_admin') {
     for (const u of allUsers) {
       if (isFieldRole(normalizeRole(u.role))) ids.add(u.id);
     }

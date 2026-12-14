@@ -54,7 +54,7 @@ export default async function CalendarPage({
 }) {
   const { profile, isAuthenticated, role } = await getSessionProfile();
   const r = normalizeRole(role);
-  if (!isAuthenticated || !profile || !isFieldRole(r)) {
+  if (!isAuthenticated || !profile || !(isFieldRole(r) || r === 'super_admin')) {
     redirect('/login?next=/calendar');
   }
   const acl = mergeContentAccess(
@@ -191,23 +191,32 @@ export default async function CalendarPage({
         currentUserId={profile.id}
         people={peerUsers}
         restrictedScope={schoolRole}
+        canCancelAllSchedules={r === 'super_admin'}
         focusDate={sp.date ?? ''}
         initialView={initialView}
         initialPersonIds={initialPersonIds}
-        canCreateSchedule={canAccessSection(
-          r,
-          'calendar',
-          'calendar_create',
-          'modify',
-          acl
-        )}
-        canCreateReport={canAccessSection(
-          r,
-          'reports',
-          'reports_create',
-          'modify',
-          acl
-        )}
+        canCreateSchedule={
+          r === 'super_admin'
+            ? false
+            : canAccessSection(
+                r,
+                'calendar',
+                'calendar_create',
+                'modify',
+                acl
+              )
+        }
+        canCreateReport={
+          r === 'super_admin'
+            ? false
+            : canAccessSection(
+                r,
+                'reports',
+                'reports_create',
+                'modify',
+                acl
+              )
+        }
       />
     </div>
   );

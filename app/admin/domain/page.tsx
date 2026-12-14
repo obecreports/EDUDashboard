@@ -9,7 +9,8 @@ export const dynamic = 'force-dynamic';
 
 export default async function AdminDomainPage() {
   const { profile, isAuthenticated } = await getSessionProfile();
-  if (!isAuthenticated || !profile || !isAdminRole(normalizeRole(profile.role))) {
+  const viewerRole = normalizeRole(profile?.role);
+  if (!isAuthenticated || !profile || !isAdminRole(viewerRole)) {
     redirect('/login?next=/admin/domain');
   }
 
@@ -34,6 +35,8 @@ export default async function AdminDomainPage() {
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'th'));
 
+  // Super admin may also assign province scope to admin / super_admin accounts
+  const canAssignSystemAdmins = viewerRole === 'super_admin';
   const fieldAccounts = accounts.filter((a) =>
     [
       'staff',
@@ -45,6 +48,7 @@ export default async function AdminDomainPage() {
       'school_admin',
       'director',
       'super_overseer',
+      ...(canAssignSystemAdmins ? (['admin', 'super_admin'] as const) : []),
     ].includes(a.role)
   );
 
@@ -54,7 +58,11 @@ export default async function AdminDomainPage() {
       <p className="text-slate-600 mb-4 text-sm">
         มอบหมายจังหวัดให้องคมนตรี / อาสาสมัคร (อาสาสมัครเลือกจังหวัดได้อิสระ
         — แดชบอร์ดองคมนตรีแสดงเฉพาะจังหวัดที่ซ้อนทับ) หรือเขตพื้นที่การศึกษา
-        (Gov_Domain) ให้ศึกษานิเทศก์ — สายบังคับบัญชาละเอียดที่{' '}
+        (Gov_Domain) ให้ศึกษานิเทศก์
+        {canAssignSystemAdmins
+          ? ' · ผู้ดูแลระบบสูงสุดสามารถมอบหมายจังหวัดให้บัญชี admin / super_admin ได้'
+          : ''}{' '}
+        — สายบังคับบัญชาละเอียดที่{' '}
         <a href="/admin/org-map" className="text-tm-blue underline">
           แผนผังสายบังคับบัญชา
         </a>
@@ -63,6 +71,7 @@ export default async function AdminDomainPage() {
         accounts={fieldAccounts}
         provinces={provinces}
         areas={areas}
+        canAssignSystemAdmins={canAssignSystemAdmins}
       />
     </div>
   );

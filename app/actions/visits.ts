@@ -53,6 +53,27 @@ async function requireCalendarCreateModify() {
   return { ok: true as const, profile, role };
 }
 
+/** Cancel: field create-modify ACL, or super_admin (delete-only oversight). */
+async function requireCalendarCancel() {
+  const { profile, isAuthenticated, role } = await getSessionProfile();
+  if (!isAuthenticated || !profile) {
+    return { ok: false as const, error: 'กรุณาเข้าสู่ระบบ' };
+  }
+  const r = normalizeRole(role);
+  if (r === 'super_admin') return { ok: true as const, profile, role };
+  if (!isFieldRole(r)) {
+    return { ok: false as const, error: 'เฉพาะเจ้าหน้าที่สนามเท่านั้น' };
+  }
+  const acl = await readContentAccessMapStored().catch(() => null);
+  if (!canAccessSection(role, 'calendar', 'calendar_create', 'modify', acl ?? undefined)) {
+    return {
+      ok: false as const,
+      error: 'ไม่มีสิทธิ์ยกเลิกนัดหมาย',
+    };
+  }
+  return { ok: true as const, profile, role };
+}
+
 /** Clip invites to scheduleInvitePeers (+ keep non-SO → SO block). */
 async function clipInviteParticipantIds(
   profile: {
@@ -488,17 +509,18 @@ export async function markVisitCompletedAction(formData: FormData) {
   return { ok: true as const };
 }
 
-/** Owner cancels — event disappears for all participants. */
+/** Owner (or super_admin) cancels — event disappears for all participants. */
 export async function cancelVisitEventAction(formData: FormData) {
-  const gate = await requireCalendarCreateModify();
+  const gate = await requireCalendarCancel();
   if (!gate.ok) return gate;
-  const { profile } = gate;
+  const { profile, role } = gate;
   const id = String(formData.get('id') || '');
   if (!id) return { ok: false as const, error: 'ไม่พบรายการ' };
 
   const event = await fetchSiteVisitById(id);
   if (!event) return { ok: false as const, error: 'ไม่พบนัดหมาย' };
-  if (event.staff_id !== profile.id) {
+  const isSuperAdmin = normalizeRole(role) === 'super_admin';
+  if (event.staff_id !== profile.id && !isSuperAdmin) {
     return { ok: false as const, error: 'เฉพาะเจ้าของนัดเท่านั้นที่ยกเลิกได้' };
   }
 

@@ -34,8 +34,11 @@ export default async function RootLayout({ children }: { children: React.ReactNo
       readContentAccessMapStored(),
     ]);
 
+  const r = normalizeRole(role);
   const fieldMobile =
-    isAuthenticated && isFieldRole(normalizeRole(role)) ? '1' : undefined;
+    isAuthenticated && (isFieldRole(r) || r === 'super_admin')
+      ? '1'
+      : undefined;
   const guestMobile = !isAuthenticated ? '1' : undefined;
   const idleLimitMs = idleTimeoutMs(normalizeRole(role));
   const lastActiveAt = session?.lastActiveAt ?? Date.now();

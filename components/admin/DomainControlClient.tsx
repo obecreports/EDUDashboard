@@ -37,14 +37,24 @@ type AreaOption = { id: string; name: string; province?: string };
 
 const PAGE_SIZE = 10;
 
+/** Province tags (not Gov_Domain districts): overseers + system admins */
+function usesProvinceDomain(role: UserRole) {
+  return (
+    isOverseerLike(role) || role === 'admin' || role === 'super_admin'
+  );
+}
+
 export function DomainControlClient({
   accounts: accountsProp,
   provinces,
   areas,
+  canAssignSystemAdmins = false,
 }: {
   accounts: Account[];
   provinces: string[];
   areas: AreaOption[];
+  /** Super admin only: include admin / super_admin in the picker */
+  canAssignSystemAdmins?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -106,6 +116,8 @@ export function DomainControlClient({
     | 'covert_overseer'
     | 'type2'
     | 'staff'
+    | 'admin'
+    | 'super_admin'
   >('all');
   const [nameQuery, setNameQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
@@ -132,15 +144,15 @@ export function DomainControlClient({
 
   const labelForTag = (tag: string, role: UserRole) => {
     if (tag === DOMAIN_SCOPE_GLOBAL) {
-      return isOverseerLike(role) ? 'ทั้งประเทศ' : 'ทุกเขตพื้นที่การศึกษา';
+      return usesProvinceDomain(role) ? 'ทั้งประเทศ' : 'ทุกเขตพื้นที่การศึกษา';
     }
-    if (isOverseerLike(role)) return tag;
+    if (usesProvinceDomain(role)) return tag;
     return areaById.get(tag) || tag.replace('|', ' / ');
   };
 
   const userTouchesProvince = (u: Account, province: string) => {
     if (!province) return true;
-    if (isOverseerLike(u.role)) {
+    if (usesProvinceDomain(u.role)) {
       if (isGlobalDomainScope(u.assigned_provinces)) return true;
       return (u.assigned_provinces ?? []).includes(province);
     }
@@ -161,8 +173,15 @@ export function DomainControlClient({
   };
 
   const assignable = useMemo(
-    () => accounts.filter((a) => isOverseerLike(a.role) || a.role === 'staff'),
-    [accounts]
+    () =>
+      accounts.filter(
+        (a) =>
+          isOverseerLike(a.role) ||
+          a.role === 'staff' ||
+          (canAssignSystemAdmins &&
+            (a.role === 'admin' || a.role === 'super_admin'))
+      ),
+    [accounts, canAssignSystemAdmins]
   );
 
   const filteredUsers = useMemo(() => {
@@ -181,6 +200,10 @@ export function DomainControlClient({
       list = list.filter((a) => isOverseerType2(a.role, a.overseer_tier));
     } else if (roleFilter === 'staff') {
       list = list.filter((a) => a.role === 'staff');
+    } else if (roleFilter === 'admin') {
+      list = list.filter((a) => a.role === 'admin');
+    } else if (roleFilter === 'super_admin') {
+      list = list.filter((a) => a.role === 'super_admin');
     }
     if (provinceFilter) {
       list = list.filter((a) => userTouchesProvince(a, provinceFilter));
@@ -227,7 +250,9 @@ export function DomainControlClient({
     }
     setNameQuery(labelOf(u));
     setTags(
-      isOverseerLike(u.role) ? [...u.assigned_provinces] : [...u.assigned_districts]
+      usesProvinceDomain(u.role)
+        ? [...u.assigned_provinces]
+        : [...u.assigned_districts]
     );
     setTagPick('');
     setMsg(null);
@@ -235,8 +260,8 @@ export function DomainControlClient({
 
   const availableTags = useMemo(() => {
     if (!selected || globalOn) return [] as string[];
-    if (isOverseerLike(selected.role)) {
-      // Type 1 and Type 2 both pick freely from all provinces
+    if (usesProvinceDomain(selected.role)) {
+      // Overseers + system admins pick freely from all provinces
       return provinces.filter((t) => !tags.includes(t));
     }
     return areas.filter((a) => !tags.includes(a.id)).map((a) => a.id);
@@ -268,11 +293,11 @@ export function DomainControlClient({
       return;
     }
     startTransition(async () => {
-      const isOverseerAccount = isOverseerLike(selected.role);
+      const provinceAccount = usesProvinceDomain(selected.role);
 
       const fd = new FormData();
       fd.set('userId', selected.id);
-      if (isOverseerAccount) {
+      if (provinceAccount) {
         fd.set('provinces', JSON.stringify(tags));
         fd.set('districts', '[]');
       } else {
@@ -287,7 +312,7 @@ export function DomainControlClient({
       setAccounts((prev) =>
         prev.map((a) => {
           if (a.id !== selected.id) return a;
-          if (isOverseerAccount) {
+          if (provinceAccount) {
             return {
               ...a,
               assigned_provinces: [...tags],
@@ -312,6 +337,9 @@ export function DomainControlClient({
             <p className="text-sm text-slate-600 m-0 mt-1">
               ค้นด้วยชื่อจริงได้โดยไม่ต้องใส่คำนำหน้า · องคมนตรี / อาสาสมัคร = จังหวัด
               (อาสาสมัครเลือกได้อิสระ) · ศึกษานิเทศก์ = เขตพื้นที่การศึกษา
+              {canAssignSystemAdmins
+                ? ' · admin / super_admin = จังหวัด'
+                : ''}
             </p>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -331,6 +359,8 @@ export function DomainControlClient({
                       | 'covert_overseer'
                       | 'type2'
                       | 'staff'
+                      | 'admin'
+                      | 'super_admin'
                   );
                   setSelectedId('');
                   setTags([]);
@@ -352,6 +382,14 @@ export function DomainControlClient({
                   {ROLE_LABELS.special_volunteer}
                 </option>
                 <option value="staff">{ROLE_LABELS.staff}</option>
+                {canAssignSystemAdmins ? (
+                  <>
+                    <option value="admin">{ROLE_LABELS.admin}</option>
+                    <option value="super_admin">
+                      {ROLE_LABELS.super_admin}
+                    </option>
+                  </>
+                ) : null}
               </select>
             </label>
             <label className="grid gap-1 text-sm font-semibold">
@@ -488,7 +526,7 @@ export function DomainControlClient({
                 {' · '}
                 {roleBadge(selected)}
                 {' · '}
-                {isOverseerLike(selected.role)
+                {usesProvinceDomain(selected.role)
                   ? 'เลือกจังหวัด (หลายรายการได้)'
                   : 'เลือกเขตพื้นที่การศึกษา (หลายรายการได้)'}
               </p>
@@ -506,7 +544,7 @@ export function DomainControlClient({
                 className={`ed-btn ed-btn--outline ${globalOn ? 'is-active' : ''}`}
                 onClick={() => setGlobalScope(!globalOn)}
               >
-                {isOverseerLike(selected.role)
+                {usesProvinceDomain(selected.role)
                   ? globalOn
                     ? 'ยกเลิกทั้งประเทศ'
                     : 'ทั้งประเทศ'
@@ -516,7 +554,7 @@ export function DomainControlClient({
               </button>
               {globalOn && (
                 <span className="text-sm text-slate-600">
-                  {isOverseerLike(selected.role)
+                  {usesProvinceDomain(selected.role)
                     ? 'ครอบคลุมทุกจังหวัด'
                     : 'ครอบคลุมทุกเขตพื้นที่การศึกษา'}
                 </span>
@@ -539,7 +577,10 @@ export function DomainControlClient({
 
             {!globalOn && (
               <label className="grid gap-1 text-sm font-semibold">
-                เพิ่ม{isOverseerLike(selected.role) ? 'จังหวัด' : 'เขตพื้นที่การศึกษา'}
+                เพิ่ม
+                {usesProvinceDomain(selected.role)
+                  ? 'จังหวัด'
+                  : 'เขตพื้นที่การศึกษา'}
                 <select
                   className="form-input"
                   value={tagPick}

@@ -196,6 +196,17 @@ export function AppNavbar({
   } else if (isAuthenticated && isAdminRole(normalizedRole)) {
     mainBefore = ADMIN_MAIN_BEFORE.map((h) => byHref(h)).filter(Boolean) as NavItem[];
     mainAfter = ADMIN_MAIN_AFTER.map((h) => byHref(h)).filter(filterAdminSettings) as NavItem[];
+    // Super admin: list-only calendar + reports (view/delete; no create links)
+    if (normalizedRole === 'super_admin') {
+      manageGroup = ['/schools', '/calendar']
+        .map((h) => byHref(h))
+        .filter(Boolean) as NavItem[];
+      showManageGroup = manageGroup.length > 0;
+      reportsGroup = ['/reports']
+        .map((h) => byHref(h))
+        .filter(Boolean) as NavItem[];
+      showReportsGroup = reportsGroup.length > 0;
+    }
     dataGroup = MANAGE_DATA_HREFS.map((h) => byHref(h)).filter(Boolean) as NavItem[];
     showDataGroup = dataGroup.length > 0;
     usersGroup = MANAGE_USERS_HREFS.map((h) => byHref(h)).filter(Boolean) as NavItem[];

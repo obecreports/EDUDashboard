@@ -108,8 +108,9 @@ export function isSchoolReadable(
 ): boolean {
   if (!user) return false;
   const role = normalizeRole(user.role);
-  if (role === 'super_overseer') return true;
-  if (role === 'admin' || role === 'super_admin' || role === 'guest') return false;
+  // Read-all: SO + super_admin (view calendars/reports). Plain admin still false.
+  if (role === 'super_overseer' || role === 'super_admin') return true;
+  if (role === 'admin' || role === 'guest') return false;
 
   if (isSchoolAdminRole(role)) return schoolAdminSchoolMatch(user, school);
 
@@ -154,7 +155,8 @@ export function schoolsReadable(
   opts: ReadableScopeOpts = {}
 ): SchoolFull[] {
   if (!user) return [];
-  if (normalizeRole(user.role) === 'super_overseer') return schools;
+  const role = normalizeRole(user.role);
+  if (role === 'super_overseer' || role === 'super_admin') return schools;
   return schools.filter((s) => isSchoolReadable(user, s, directory, opts));
 }
 

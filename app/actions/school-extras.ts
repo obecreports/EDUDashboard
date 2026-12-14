@@ -373,7 +373,10 @@ export async function updateSchoolCommentAction(formData: FormData) {
   if (db.ok) {
     if (!isDbOnlyMode()) {
       try {
-        await updateSchoolComment(schoolId, commentId, gate.profile.id, { text, tags });
+        await updateSchoolComment(schoolId, commentId, gate.profile.id, {
+          text,
+          tags,
+        });
       } catch {
         /* cookie mirror optional */
       }
@@ -414,7 +417,8 @@ export async function deleteSchoolCommentAction(formData: FormData) {
   }
 
   const r = normalizeRole(gate.role);
-  const asAdmin = r === 'admin' || r === 'super_admin';
+  // Only super_admin may delete any report; plain admin must be owner
+  const asAdmin = r === 'super_admin';
   const db = await deleteSchoolStaffComment({
     commentId,
     schoolId,

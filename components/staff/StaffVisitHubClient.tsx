@@ -88,6 +88,7 @@ export function StaffVisitHubClient({
   canCreateSchedule = true,
   canCreateReport = true,
   restrictedScope = false,
+  canCancelAllSchedules = false,
 }: {
   events: StaffCalendarEvent[];
   schools: SchoolOpt[];
@@ -96,6 +97,8 @@ export function StaffVisitHubClient({
   people?: PersonOpt[];
   /** School admin / director: own schedule only, so no scope toggle or person filter */
   restrictedScope?: boolean;
+  /** Super admin: cancel any schedule (no edit) */
+  canCancelAllSchedules?: boolean;
   /** Optional YYYY-MM-DD to focus after creating a schedule */
   focusDate?: string;
   initialView?: CalViewMode;
@@ -813,7 +816,8 @@ export function StaffVisitHubClient({
                                 <Pencil size={14} /> แก้ไขนัดหมาย
                               </Link>
                             ) : null}
-                            {canCreateSchedule && isOwner ? (
+                            {(canCreateSchedule && isOwner) ||
+                            canCancelAllSchedules ? (
                               <button
                                 type="button"
                                 className="ed-btn ed-btn--danger ed-btn--sm"
@@ -1079,7 +1083,8 @@ export function StaffVisitHubClient({
                               <Pencil size={14} /> แก้ไขนัดหมาย
                             </Link>
                           ) : null}
-                          {canCreateSchedule && isOwner ? (
+                          {(canCreateSchedule && isOwner) ||
+                          canCancelAllSchedules ? (
                             <button
                               type="button"
                               className="ed-btn ed-btn--danger ed-btn--sm"

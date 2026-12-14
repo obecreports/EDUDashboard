@@ -62,7 +62,12 @@ function canEditReport(row: ReportRow, userId: string) {
   return false;
 }
 
-function canDeleteReport(row: ReportRow, userId: string) {
+function canDeleteReport(
+  row: ReportRow,
+  userId: string,
+  canDeleteAll = false
+) {
+  if (canDeleteAll) return true;
   return row.staff_id === userId;
 }
 
@@ -109,6 +114,7 @@ export function ReportsClient({
   people = [],
   initialPersonIds = [],
   canCreateReport = true,
+  canDeleteAllReports = false,
 }: {
   rows: ReportRow[];
   currentUserId: string;
@@ -116,6 +122,8 @@ export function ReportsClient({
   people?: PersonFilterOpt[];
   initialPersonIds?: string[];
   canCreateReport?: boolean;
+  /** Super admin: delete any report (no edit bypass) */
+  canDeleteAllReports?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -610,7 +618,12 @@ export function ReportsClient({
                                       <Pencil size={14} /> แก้ไข
                                     </button>
                                   )}
-                                  {canCreateReport && canDeleteReport(c, currentUserId) && (
+                                  {(canCreateReport || canDeleteAllReports) &&
+                                    canDeleteReport(
+                                      c,
+                                      currentUserId,
+                                      canDeleteAllReports
+                                    ) && (
                                     <button
                                       type="button"
                                       className="ed-btn ed-btn--danger ed-btn--sm"

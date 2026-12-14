@@ -44,7 +44,7 @@ export default async function ReportsPage({
 }) {
   const { profile, isAuthenticated, role } = await getSessionProfile();
   const r = normalizeRole(role);
-  if (!isAuthenticated || !profile || !isFieldRole(r)) {
+  if (!isAuthenticated || !profile || !(isFieldRole(r) || r === 'super_admin')) {
     redirect('/login?next=/reports');
   }
   const acl = mergeContentAccess(
@@ -77,6 +77,7 @@ export default async function ReportsPage({
   const domainSchools = schools.filter(
     (s) =>
       r === 'super_overseer' ||
+      r === 'super_admin' ||
       isSchoolInScope(profile, s, directory, readableOpts)
   );
 
@@ -179,13 +180,18 @@ export default async function ReportsPage({
         drafts={drafts}
         people={people}
         initialPersonIds={initialPersonIds}
-        canCreateReport={canAccessSection(
-          r,
-          'reports',
-          'reports_create',
-          'modify',
-          acl
-        )}
+        canCreateReport={
+          r === 'super_admin'
+            ? false
+            : canAccessSection(
+                r,
+                'reports',
+                'reports_create',
+                'modify',
+                acl
+              )
+        }
+        canDeleteAllReports={r === 'super_admin'}
       />
     </div>
   );

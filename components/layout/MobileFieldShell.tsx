@@ -29,7 +29,9 @@ export function MobileFieldShell({
 }) {
   const router = useRouter();
   const [pending, start] = useTransition();
-  const field = isAuthenticated && isFieldRole(normalizeRole(role));
+  const r = normalizeRole(role);
+  const field =
+    isAuthenticated && (isFieldRole(r) || r === 'super_admin');
 
   if (!isAuthenticated) {
     return <MobileGuestBottomNav />;
